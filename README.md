@@ -7,7 +7,7 @@
 
 **TypeScript / Bun library for Pine Script — parse, unparse, interpret, compile, and stream.**
 
-**0.11.1** · npm [`@hoox-sh/pyne-ts`](https://www.npmjs.com/package/@hoox-sh/pyne-ts)
+**0.12.1** · npm [`@hoox-sh/pyne-ts`](https://www.npmjs.com/package/@hoox-sh/pyne-ts)
 
 <div align="center">
 
@@ -54,7 +54,7 @@ Python [`pynescript.runtime`](https://github.com/hoox-sh/pyne) is the **source o
 | Parity target                 | **PYNE 0.6.32**                                                                      |
 | Bundles                       | index **1.3 MB** · browser **757 kB** · parser-only **587 kB** (browser: **335 kB**) |
 | Engines                       | interpret · JS compile (`new Function`) · auto                                       |
-| Package                       | `@hoox-sh/pyne-ts` **0.11.1**, AGPL-3.0-or-later, Node 20+ (library) · Bun (CLI)     |
+| Package                       | `@hoox-sh/pyne-ts` **0.12.1**, AGPL-3.0-or-later, Node 20+ (library) · Bun (CLI)     |
 
 ---
 
@@ -160,7 +160,7 @@ A reachability test now asserts that every descriptor is routed through `EXTRA_T
 
 | Channel                 | Install                                                                               | Status                                                                                               |
 | ----------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| npm (library + CLI)     | `npm install @hoox-sh/pyne-ts`                                                        | ✅ live (`latest` = 0.11.1)                                                                          |
+| npm (library + CLI)     | `npm install @hoox-sh/pyne-ts`                                                        | ✅ live (`latest` = 0.12.1)                                                                          |
 | Bun                     | `bun add @hoox-sh/pyne-ts` · `bunx pyne-ts`                                           | ✅ live                                                                                              |
 | CDN (ESM)               | `import ... from "https://esm.sh/@hoox-sh/pyne-ts"`                                   | ✅ live (serves the npm tarball)                                                                     |
 | GitHub Release binaries | `pyne-ts-{linux-x64,linux-arm64,darwin-arm64,windows-x64}.tar.gz`                     | ⏳ from the next `v*` tag                                                                            |
@@ -198,14 +198,14 @@ bunx pyne-ts -- help           # or: bunx --bun pyne-ts -- help
 
 ```html
 <script type="module">
-  import { Runtime } from "https://esm.sh/@hoox-sh/pyne-ts@0.10.0";
+  import { Runtime } from "https://esm.sh/@hoox-sh/pyne-ts@0.12.1";
 </script>
 ```
 
 ```text
-https://esm.sh/@hoox-sh/pyne-ts@0.10.0
-https://unpkg.com/@hoox-sh/pyne-ts@0.10.0
-https://cdn.jsdelivr.net/npm/@hoox-sh/pyne-ts@0.10.0
+https://esm.sh/@hoox-sh/pyne-ts@0.12.1
+https://unpkg.com/@hoox-sh/pyne-ts@0.12.1
+https://cdn.jsdelivr.net/npm/@hoox-sh/pyne-ts@0.12.1
 ```
 
 The package was renamed from `@hoox-sh/pynets` to `@hoox-sh/pyne-ts`; the CDN
@@ -250,7 +250,7 @@ docker run --rm --entrypoint bun pyne-ts -e 'import { parse } from "/app/src/ind
 - Architectures: `linux/amd64` + `linux/arm64` (multi-stage build, BuildKit cache mounts, base pinned by tag + digest).
 - Final stage is slim: production dependencies + `src/` only, non-root (`pyne`, uid 10001). A `dev` target carries the full toolchain and runs the test suite: `docker build --target dev -t pyne-ts-dev . && docker run --rm pyne-ts-dev`.
 - Publishing is tag-gated: [.github/workflows/docker.yml](.github/workflows/docker.yml) builds + smoke-tests on every PR/push to `main`, pushes `linux/amd64` + `linux/arm64` to `ghcr.io/hoox-sh/pyne-ts` **only on `v*` tags** (default `GITHUB_TOKEN`, `packages: write`; provenance + SBOM attestations). No image exists in any registry yet — the first tag ships after owner approval.
-- Once published: `docker pull ghcr.io/hoox-sh/pyne-ts:0.11.1` (or `:latest`). CI one-liner: `docker run --rm -v "$PWD:/work" -w /work ghcr.io/hoox-sh/pyne-ts check script.pine`
+- Once published: `docker pull ghcr.io/hoox-sh/pyne-ts:0.12.1` (or `:latest`). CI one-liner: `docker run --rm -v "$PWD:/work" -w /work ghcr.io/hoox-sh/pyne-ts check script.pine`
 - **AGPL source offer:** for any published tag, the corresponding source is the Git tag the image was built from — the `org.opencontainers.image.source` and `org.opencontainers.image.revision` labels point at it. If you redistribute the image, keep `LICENSE` + `NOTICE` with it.
 
 Browser note: `mode: "compile"` uses `new Function`, so it needs a CSP

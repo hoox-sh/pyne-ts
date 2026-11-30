@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.1] - 2026-11-30
+
+Distribution fix release; no runtime or API changes.
+
+### Fixed
+
+- **release.yml** — capture `dpkg-deb --contents` output before grep. v0.12.0's Linux release jobs failed on SIGPIPE under `pipefail`; binaries were never attached (darwin-arm64 / windows-x64 built but the GitHub Release was never published).
+
+### Notes
+
+- 0.12.0 is on npm but has no GitHub Release, binaries, or deb/rpm assets; 0.12.1 is the first complete 0.12.x distribution (npm + GitHub Release + deb/rpm + ghcr.io 0.12.1).
+
 ## [0.12.0] - 2026-11-30
 
 Docker image and distribution pipeline; no runtime or API changes.

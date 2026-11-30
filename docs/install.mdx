@@ -46,7 +46,7 @@ description: "Add @hoox-sh/pyne-ts with Bun, npm, or esm.sh. CLI requires Bun. N
 
 `@hoox-sh/pyne-ts` is published to the npm registry. Bun imports the TypeScript source directly. Node 20+ and browsers consume the ESM bundle in `dist/`. The `pyne-ts` CLI is a Bun script.
 
-Package: [npmjs.com/package/@hoox-sh/pyne-ts](https://www.npmjs.com/package/@hoox-sh/pyne-ts) · source: [github.com/hoox-sh/pyne-ts](https://github.com/hoox-sh/pyne-ts). Current version **0.11.1** (`latest` on npm, `package.json` agrees).
+Package: [npmjs.com/package/@hoox-sh/pyne-ts](https://www.npmjs.com/package/@hoox-sh/pyne-ts) · source: [github.com/hoox-sh/pyne-ts](https://github.com/hoox-sh/pyne-ts). Current version **0.12.1** (`latest` on npm, `package.json` agrees).
 
 ## Conceptual model
 
@@ -104,7 +104,7 @@ import { parse, Runtime } from "@hoox-sh/pyne-ts";
 </script>
 ```
 
-Pin a version in production, e.g. `https://esm.sh/@hoox-sh/pyne-ts@0.11.1`. This is a library import, not a hosted evaluate API. Note: `mode: "compile"` uses `new Function`, so it needs a CSP that allows `script-src 'unsafe-eval'` (or a worker with that policy). Under a strict CSP use `interpret`; for parser-only use, import `@hoox-sh/pyne-ts/parse` (the browser build is the `node:`-free minified bundle).
+Pin a version in production, e.g. `https://esm.sh/@hoox-sh/pyne-ts@0.12.1`. This is a library import, not a hosted evaluate API. Note: `mode: "compile"` uses `new Function`, so it needs a CSP that allows `script-src 'unsafe-eval'` (or a worker with that policy). Under a strict CSP use `interpret`; for parser-only use, import `@hoox-sh/pyne-ts/parse` (the browser build is the `node:`-free minified bundle).
 
 ### From a PYNE checkout
 
@@ -117,7 +117,7 @@ bun test
 
 After a plain clone: `git submodule update --init --recursive`.
 
-Published npm is **`@hoox-sh/pyne-ts` 0.11.1** (interpret + JS compile). `dist/` is gitignored — run `bun run build` in the library checkout if you need the Node/browser ESM bundle. Python Runtime remains the oracle.
+Published npm is **`@hoox-sh/pyne-ts` 0.12.1** (interpret + JS compile). `dist/` is gitignored — run `bun run build` in the library checkout if you need the Node/browser ESM bundle. Python Runtime remains the oracle.
 
 ### Develop the library
 
@@ -165,7 +165,7 @@ Local tooling is **Bun only**. Do not add npm/yarn/pnpm lockfiles. The npm regis
 
 ```bash
 bunx pyne-ts -- info --json
-# {"name":"pyne-ts","package":"@hoox-sh/pyne-ts","version":"0.11.1", ...}
+# {"name":"pyne-ts","package":"@hoox-sh/pyne-ts","version":"0.12.1", ...}
 
 printf 'indicator("x")\nplot(close)\n' > /tmp/x.pine
 bunx pyne-ts -- check /tmp/x.pine
