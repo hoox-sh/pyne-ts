@@ -177,10 +177,11 @@ jobs:
           for f in dist-release/*.deb; do
             [ -f "$f" ] || continue
             echo "== ${f}"
-            dpkg-deb --contents "${f}"
-            dpkg-deb --contents "${f}" | grep -q "usr/bin/pyne-ts"
-            dpkg-deb --contents "${f}" | grep -q "usr/share/doc/pyne-ts/LICENSE"
-            dpkg-deb --contents "${f}" | grep -q "usr/share/doc/pyne-ts/NOTICE"
+            contents="$(dpkg-deb --contents "${f}")"
+            echo "${contents}"
+            echo "${contents}" | grep -q "usr/bin/pyne-ts"
+            echo "${contents}" | grep -q "usr/share/doc/pyne-ts/LICENSE"
+            echo "${contents}" | grep -q "usr/share/doc/pyne-ts/NOTICE"
           done
 
       - name: Upload binary artifact
