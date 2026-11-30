@@ -10,6 +10,8 @@ export interface UtcParts {
   year: number;
   month: number;
   dayofmonth: number;
+  /** 1–366, matching Python ``datetime.timetuple().tm_yday``. */
+  dayofyear: number;
   hour: number;
   minute: number;
   second: number;
@@ -74,6 +76,7 @@ export function utcPartsFromMs(ms: number): UtcParts {
     year,
     month,
     dayofmonth: day,
+    dayofyear: ymdToOrd(year, month, day) - ymdToOrd(year, 1, 1) + 1,
     hour,
     minute,
     second,
@@ -498,6 +501,12 @@ export function timestamp(...args: unknown[]): number | null {
     );
   }
   return null;
+}
+
+/** Day of year, 1–366 (Python `datetime.timetuple().tm_yday`). Non-finite → `null`. */
+export function dayOfYear(ms: number): number | null {
+  if (!Number.isFinite(ms)) return null;
+  return utcPartsFromMs(ms).dayofyear;
 }
 
 /** ISO week number (`datetime.isocalendar()[1]`). Non-finite → `null`. */

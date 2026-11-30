@@ -219,6 +219,7 @@ export function emitCall(ctx: EmitCtx, node: Call, visit: VisitFn): string {
     name === "year" ||
     name === "month" ||
     name === "dayofmonth" ||
+    name === "dayofyear" ||
     name === "hour" ||
     name === "minute" ||
     name === "second" ||
@@ -1895,13 +1896,12 @@ function emitTa(ctx: EmitCtx, method: string, args: CallArgs): string {
   }
   const callSpec = TA_CONTEXT_CALL_BY_NAME.get(method);
   if (callSpec != null) {
-    if (
-      callSpec.seriesGuarded?.some((guard) =>
-        isSeriesNode(args.posNodes[guard.index]),
-      )
-    ) {
-      return "null";
-    }
+    // Series-guarded args mirror interpret: a bare series reference is not a
+    // scalar, so the kernel receives `null` (its numeric fallback) instead of
+    // the current-bar value.
+    const guarded = new Set(
+      (callSpec.seriesGuarded ?? []).map((guard) => guard.index),
+    );
     const parts: string[] = [];
     const ignoredParts: string[] = [];
     for (const arg of callSpec.args) {
@@ -1913,6 +1913,11 @@ function emitTa(ctx: EmitCtx, method: string, args: CallArgs): string {
         arg.kind === "optionalNumber" &&
         !hasArg(args, arg.callIndex, [...arg.names])
       ) {
+        continue;
+      }
+      const pos = "callIndex" in arg ? arg.callIndex : null;
+      if (pos != null && guarded.has(pos) && isSeriesNode(args.posNodes[pos])) {
+        parts.push("null");
         continue;
       }
       parts.push(emitSpecArg(arg, args));

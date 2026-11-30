@@ -1,7 +1,7 @@
 # PyneTS ↔ PYNE parity status
 
 Source of truth: local `pynescript` checkout (`$PYNESCRIPT_ROOT`, default
-`/home/jango/Git/pynescript`). This snapshot was upgraded against **PYNE 0.6.32**.
+`/home/jango/Git/pynescript`). This snapshot was verified against **PYNE 0.7.6**.
 
 The Python probe in `test/helpers/python_runtime.ts` runs a wrapper that puts
 `$PYNESCRIPT_ROOT/src` on `PYTHONPATH`, so parity tests always import the local
@@ -9,7 +9,21 @@ source tree — never a `pynescript` release installed in `.venv`.
 
 ## Verified
 
-`bun test` (1468 tests) and `bun run typecheck` are green against 0.6.32.
+`bun test` and `bun run typecheck` are green against 0.7.6.
+
+Latest parity delta (recorded against 0.7.6):
+
+- `dayofyear` added (`datetime.timetuple().tm_yday`), interpret + compile,
+  bare and `dayofyear(time)`.
+- `ta.atr_stop` spec was missing `hasSite: false`, so interpret passed the
+  call-site string as `close` (all `null`); compile passed the same stray
+  first argument. Both backends now match Python's `_builtin_ta_atr_stop`.
+- Series guards (`seriesGuarded`) now null the guarded argument instead of
+  aborting the whole call. Python falls back to kernel defaults for
+  non-`(int, float)` arguments (e.g. `ta.gamma_levels(0.02, close, 10)` →
+  fallback `current_price=100.0`), so the backends now do the same. This
+  restores `ta.gamma_levels`, `ta.breakout_detection` and
+  `ta.signal_confluence` parity (wave 14).
 
 ### Runtime semantics upgraded
 
@@ -79,7 +93,7 @@ test (`test/interpret_wave11.test.ts` … `test/interpret_wave14.test.ts`).
 
 ## Coverage
 
-All **941** names registered by PYNE's `BuiltinEvaluator` resolve in PyneTS.
+All **942** names registered by PYNE's 0.7.6 `BuiltinEvaluator` resolve in PyneTS.
 The literal scan still lists a few names that are handled structurally rather
 than by a quoted dispatch key:
 

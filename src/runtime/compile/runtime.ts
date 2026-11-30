@@ -205,6 +205,7 @@ export function createCompileHelpers(opts?: CompileHelperOpts) {
     year: calendarYear,
     month: calendarMonth,
     dayofmonth: calendarDayofmonth,
+    dayofyear: calendarDayofyear,
     hour: calendarHour,
     minute: calendarMinute,
     second: calendarSecond,
@@ -382,6 +383,10 @@ function calendarMonth(t: unknown): number | null {
 
 function calendarDayofmonth(t: unknown): number | null {
   return utcPart(t, "dayofmonth");
+}
+
+function calendarDayofyear(t: unknown): number | null {
+  return utcPart(t, "dayofyear");
 }
 
 function calendarHour(t: unknown): number | null {

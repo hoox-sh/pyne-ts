@@ -213,6 +213,22 @@ plot(hour, "hb")`,
     // matchPython already asserts TS == Python on the raw bare-hour series.
   });
 
+  test("dayofyear matches Python around the leap day", () => {
+    // 2024-02-28 → 59, 2024-02-29 → 60, 2024-03-01 → 61
+    const bars = [
+      Date.UTC(2024, 1, 28),
+      Date.UTC(2024, 1, 29),
+      Date.UTC(2024, 2, 1),
+    ].map((time) => ({ time, close: 1 }));
+    const py = matchPython(
+      `//@version=5
+indicator("t")
+plot(dayofyear(time), "doy")`,
+      bars,
+    );
+    expect(nums(py.series.doy)).toEqual([59, 60, 61]);
+  });
+
   test("plotcandle and plotbar primary series is close", () => {
     const bars = [0, 1, 2].map((i) => ({
       time: T0 + i * HOUR,

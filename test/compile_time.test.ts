@@ -119,6 +119,47 @@ describe("compile vs interpret time", () => {
     },
   );
 
+  test("dayofyear compile matches interpret (leap day)", () => {
+    const leapBars = [
+      {
+        time: Date.UTC(2024, 1, 28),
+        open: 1,
+        high: 1,
+        low: 1,
+        close: 1,
+        volume: 1,
+      },
+      {
+        time: Date.UTC(2024, 1, 29),
+        open: 1,
+        high: 1,
+        low: 1,
+        close: 1,
+        volume: 1,
+      },
+      {
+        time: Date.UTC(2024, 2, 1),
+        open: 1,
+        high: 1,
+        low: 1,
+        close: 1,
+        volume: 1,
+      },
+    ];
+    const src = `//@version=5
+indicator("t")
+plot(dayofyear(time), "doy")`;
+    const compiled = new Runtime("TEST", { mode: "compile" }).run(
+      src,
+      leapBars,
+    );
+    const interpreted = new Runtime("TEST").run(src, leapBars);
+    expect(compiled.error).toBeUndefined();
+    expect(interpreted.error).toBeUndefined();
+    expect(compiled.plots).toEqual([59, 60, 61]);
+    expect(compiled.plots).toEqual(interpreted.plots);
+  });
+
   test("calendar calls treat unix-second bar times as milliseconds", () => {
     // Python `utility._timestamp_to_ms` SoT via interpret; compile must not
     // diverge between modes (host.py: "packing-only drift is a host bug").

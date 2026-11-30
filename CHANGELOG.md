@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **`dayofyear(time?)`** builtin on both backends (interpret + compile),
+  matching Python's `datetime.timetuple().tm_yday` (1–366). Exposed from the
+  package entry point as `dayOfYear` alongside `weekOfYear` / `timeTradingDay`.
+
+### Fixed
+
+- **`ta.atr_stop` returned all-`na`.** The spec was missing `hasSite: false`,
+  so interpret called `atrStop(site, close, atr, multiplier)` — the call-site
+  string landed in `close` and the real arguments shifted right. Compile
+  emitted the same shifted call. Both now match Python's
+  `_builtin_ta_atr_stop` (stops appear once `ta.atr` warms up, bar 13+ on
+  14-period ATR).
+- **Series guards on scalar-only TA kernels swallowed the whole call.**
+  `seriesGuarded` descriptors aborted the call with `na` when a bare series
+  was passed (e.g. `ta.gamma_levels(0.02, close, 10)`). Python instead passes
+  the argument through its `isinstance(x, (int, float))` fallback, yielding its
+  documented defaults. The guard now substitutes `na` for just the offending
+  argument on both backends, restoring Python parity for `ta.gamma_levels`,
+  `ta.breakout_detection` (via `ta.signal_confluence`) and friends. This
+  fixes the `ta.gamma_levels` / `ta.gamma_subscript` / `ta.signal_confluence`
+  parity failures against PYNE 0.7.6.
+- **Parity re-verified against PYNE 0.7.6** (`PYNESCRIPT_ROOT`): `bun test`,
+  `tsc --noEmit` and `lint:boundaries` are green; PARITY.md updated.
+
 ## [0.12.1] - 2026-11-30
 
 Distribution fix release; no runtime or API changes.

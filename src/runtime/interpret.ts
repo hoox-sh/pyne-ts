@@ -4477,19 +4477,28 @@ function evalExtraTa(
   if (callSpec != null) {
     const fn = (ta as Record<string, unknown>)[callSpec.method];
     if (typeof fn !== "function") return NA;
+    // Series-guarded args mirror Python's `isinstance(x, (int, float))`
+    // fallbacks: a bare series reference is not a scalar, so the kernel sees
+    // `na` (and applies its own default) instead of the current-bar value.
+    const guardedSeries = new Map<number, string[]>();
     if (callSpec.seriesGuarded != null) {
-      for (const guard of callSpec.seriesGuarded) {
-        const guardArg = callArg(node.args, guard.index, [...guard.names]);
-        if (guardArg != null && isSeriesExpr(guardArg, env)) return NA;
-      }
+      for (const guard of callSpec.seriesGuarded)
+        guardedSeries.set(guard.index, [...guard.names]);
     }
+    const isGuardedSeriesArg = (arg: TaCallArgSpec): boolean => {
+      if (!("callIndex" in arg)) return false;
+      const names = guardedSeries.get(arg.callIndex);
+      if (names == null) return false;
+      const expr = callArg(node.args, arg.callIndex, names);
+      return expr != null && isSeriesExpr(expr, env);
+    };
     const values: Cell[] = [];
     for (const arg of callSpec.args) {
       if (arg.kind === "ignored") {
         evalSpecArg(arg, node, env);
         continue;
       }
-      values.push(evalSpecArg(arg, node, env));
+      values.push(isGuardedSeriesArg(arg) ? NA : evalSpecArg(arg, node, env));
     }
     if (callSpec.sameLength != null) {
       const first = values[0] as unknown as unknown[];
@@ -7016,6 +7025,7 @@ function evalTimeCall(
     fname === "year" ||
     fname === "month" ||
     fname === "dayofmonth" ||
+    fname === "dayofyear" ||
     fname === "dayofweek" ||
     fname === "hour" ||
     fname === "minute" ||

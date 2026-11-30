@@ -86,6 +86,7 @@ export {
   parseTimestampString,
   weekOfYear,
   timeTradingDay,
+  dayOfYear,
   utcPartsFromMs,
 } from "./runtime/time.ts";
 export type { UtcParts } from "./runtime/time.ts";

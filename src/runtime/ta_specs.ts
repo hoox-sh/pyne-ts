@@ -660,6 +660,7 @@ export const TA_CONTEXT_CALL_SPECS: readonly TaContextCallSpec[] = [
   {
     name: "atr_stop",
     method: "atrStop",
+    hasSite: false,
     args: [
       c("close"),
       v(0, ["atr", "atr_value"]),

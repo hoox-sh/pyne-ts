@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import {
   parseTimestampString,
   timeTradingDay,
+  dayOfYear,
   timestamp,
   timestampFromComponents,
   utcPartsFromMs,
@@ -90,6 +91,20 @@ describe("timestamp", () => {
     expect(weekOfYear(Number.NaN)).toBeNull();
     expect(timeTradingDay(Number.NaN)).toBeNull();
     expect(timeTradingDay(Number.POSITIVE_INFINITY)).toBeNull();
+    expect(dayOfYear(Number.NaN)).toBeNull();
+  });
+});
+
+describe("dayOfYear", () => {
+  test("matches datetime.timetuple().tm_yday", () => {
+    expect(dayOfYear(Date.UTC(2024, 0, 1))).toBe(1);
+    expect(dayOfYear(Date.UTC(2023, 10, 14))).toBe(318);
+    expect(dayOfYear(Date.UTC(2024, 1, 28))).toBe(59);
+    expect(dayOfYear(Date.UTC(2024, 1, 29))).toBe(60); // leap day
+    expect(dayOfYear(Date.UTC(2024, 2, 1))).toBe(61);
+    expect(dayOfYear(Date.UTC(2023, 11, 31))).toBe(365);
+    expect(dayOfYear(Date.UTC(2024, 11, 31))).toBe(366);
+    expect(utcPartsFromMs(Date.UTC(2024, 1, 29)).dayofyear).toBe(60);
   });
 });
 
