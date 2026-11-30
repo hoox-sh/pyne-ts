@@ -1,0 +1,100 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "End User Guide"
+description: "Use @hoox-sh/pyne-ts to parse, evaluate, and stream Pine Script from TypeScript — install, quick start, runtimes, strategies, libraries, providers, and troubleshooting."
+---
+
+# End User Guide
+
+This track is for **people building with `@hoox-sh/pyne-ts`**: application developers embedding a Pine Script evaluator, tooling authors parsing or formatting `.pine` files, workflow builders running strategies over historical bars, and AI agents that need a deterministic script oracle.
+
+If you are looking for the internals — module map, CI, release process — see [DevOps](/pyne-ts/docs/devops). If you need the exact API surface, see [Reference](/pyne-ts/docs/reference/public-api).
+
+## What you can do with PyneTS
+
+| You want to…                                        | Go to                                                                 |
+| --------------------------------------------------- | --------------------------------------------------------------------- |
+| Install the package and run the first script        | [Quick start](/pyne-ts/docs/enduser/getting-started/quick-start)      |
+| Understand the mental model (bars, series, `na`)    | [Core concepts](/pyne-ts/docs/enduser/getting-started/concepts)       |
+| Evaluate a script and read plots / strategy results | [Evaluating scripts](/pyne-ts/docs/enduser/guides/evaluating-scripts) |
+| Paper-trade or backtest a strategy                  | [Strategies and the broker](/pyne-ts/docs/enduser/guides/strategies)  |
+| Stream bars / tick realtime data                    | [Streaming and realtime](/pyne-ts/docs/enduser/guides/streaming)      |
+| Feed data from your own source                      | [Providers](/pyne-ts/docs/enduser/guides/providers)                   |
+| Parse, unparse, dump, or tokenize Pine              | [Parsing and the AST](/pyne-ts/docs/enduser/guides/parsing)           |
+| Use `pyne-ts` from the terminal                     | [CLI](/pyne-ts/docs/enduser/guides/cli)                               |
+| Share code between scripts                          | [Libraries](/pyne-ts/docs/enduser/guides/libraries)                   |
+| Something broke                                     | [Troubleshooting](/pyne-ts/docs/enduser/guides/troubleshooting)       |
+
+## Conceptual model
+
+```mermaid
+flowchart LR
+  SRC[".pine source"] --> PARSE["parse() → ASDL AST"]
+  PARSE --> RT["Runtime.run(source, bars)"]
+  BARS["OHLCV bars you provide"] --> RT
+  RT --> OUT["RuntimeResult<br/>plots · series · events · fills · drawings · logs"]
+  RT --> STREAM["RuntimeStream<br/>push / updateLastBar"]
+  RT --> CLI["pyne-ts CLI<br/>check · format · run · dump · info"]
+```
+
+PyneTS never invents market data and never reimplements the language per-host. You bring the bars; PyneTS evaluates the script bar by bar and reports what the script plotted, traded, drew, and logged. **Python `pynescript.runtime` is the source of truth** for semantics — when this library and Python disagree, Python wins (see [Parity](/pyne-ts/docs/reference/parity)).
+
+## Invariants worth memorizing
+
+1. **`na` is `null`.** Non-finite in or out becomes `na`. `na == na` is `true`; any other comparison with `na` is `false`.
+2. **Lookback:** `x[0]` is the current bar, `x[1]` one bar back. Out of range or negative → `na`.
+3. **TA is per call-site.** Two `ta.sma(close, 14)` calls at different AST nodes keep independent state.
+4. **`request.security` for a foreign symbol returns `na`** — the chart's series is never substituted for another symbol's data. Same-symbol requests pass the current bar through (hosts forward-fill HTF).
+5. **Python wins.** Do not expect TradingView-specific behaviour that PYNE does not implement.
+
+## Recommended reading order
+
+1. [Installation](/pyne-ts/docs/enduser/getting-started/installation) — pick a distribution channel.
+2. [Quick start](/pyne-ts/docs/enduser/getting-started/quick-start) — first evaluated script in five minutes.
+3. [Core concepts](/pyne-ts/docs/enduser/getting-started/concepts) — the model behind every API decision.
+4. One guide from the list above, matching your task.
+5. [Public API reference](/pyne-ts/docs/reference/public-api) when you need exact exports.
+
+## See also
+
+- [PyneTS hub](/pyne-ts/docs)
+- [Reference tab](/pyne-ts/docs/reference/runtime) — runtime contract, JS compile, parity
+- [DevOps](/pyne-ts/docs/devops) — contributing, CI, release, distribution
+- [PYNE docs](https://hoox.sh/pyne/docs) — the language and Python runtime (source of truth)
+- [Glossary](/pyne-ts/docs/enduser/reference/glossary) · [FAQ](/pyne-ts/docs/enduser/reference/faq)

@@ -1,0 +1,167 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Core concepts"
+description: "The PyneTS execution model in one page: bars, series, na, lookback, call-site state, bar loops, realtime ticks — the rules every API follows."
+---
+
+# Core concepts
+
+## Abstract
+
+Every PyneTS API — `Runtime.run`, `RuntimeStream`, the CLI — is a thin shell over one idea: **a Pine script is a function from bar history to outputs, evaluated one bar at a time**. Internalise six rules and the rest of the docs will read as obvious.
+
+## The six rules
+
+### 1. Bars are the only time axis
+
+PyneTS does not know wall-clock time except as a `time` field on bars you provide. There are no other hidden timeframes, no built-in calendars, no exchange feeds. `timeframe` is a string the script can read (`timeframe.period`); it does not change how bars are consumed.
+
+```ts
+const bars = [
+  {
+    time: 1700000000000,
+    open: 100,
+    high: 105,
+    low: 99,
+    close: 103,
+    volume: 1200,
+  },
+  {
+    time: 1700000060000,
+    open: 103,
+    high: 107,
+    low: 102,
+    close: 106,
+    volume: 980,
+  },
+];
+new Runtime("AAPL").run(source, bars);
+```
+
+Missing numeric fields become `na` — the script sees holes, not zeros.
+
+### 2. Series are columnar, indexed by bar
+
+A series is one value per bar. `close` is a series; `ta.sma(close, 20)` is a series; `close > ta.sma(close, 20)` is a boolean series. Indexing with `[n]` reaches back in history:
+
+| Expression      | Meaning                |
+| --------------- | ---------------------- |
+| `close`         | current bar            |
+| `close[1]`      | previous confirmed bar |
+| `close[500]`    | 500 bars back          |
+| `close[100000]` | out of range → `na`    |
+| `close[-1]`     | negative → `na`        |
+
+### 3. `na` is `null` — and `na == na` is true
+
+Non-finite numbers (`NaN`, `±∞`) become `na` at every boundary. Comparisons involving `na` are `false`, **except** `na == na`, which is `true` (this matches Pine and Python). `nz(x, fallback)` substitutes, `na(x)` tests. Missing inputs, missing bars, and unevaluatable builtins all funnel into the same `null`.
+
+```pine
+x = na
+if na(close[1])
+    x := 0
+else
+    x := close[1]
+```
+
+### 4. TA state is keyed by call site
+
+Each `ta.*` call site gets its **own** incremental state — two `ta.sma(close, 20)` calls in different places never share a window, even with identical arguments. State is keyed by the AST node, which is why reformatting code (or moving a `ta.*` call) changes behaviour, and why the JS compile backend reproduces the same call-site table as the interpreter.
+
+Practical consequence: compute a value **once per bar** into a variable and reuse it. Duplicating the call is not free and is rarely what you want.
+
+```pine
+fast = ta.ema(close, 12)   // one state vector
+slow = ta.ema(close, 26)   // another
+macd = fast - slow
+```
+
+### 5. The bar loop is the whole runtime
+
+`Runtime.run` iterates bars from first to last. Per bar, in order: seed previous values → execute the script statement by statement → collect plots / strategy events / drawings / logs → advance. `var` initializes once per run; `varip` re-initializes on every realtime tick; everything else is re-evaluated every bar.
+
+There is no separate "indicator runtime" and "strategy runtime" — one engine, two script kinds, distinguished by the `indicator()` / `strategy()` declaration.
+
+### 6. Foreign data is opt-in only
+
+`request.security("OTHER:X", ...)` with no matching feed registered returns `na` — never the chart's own series under another symbol's name. Feed foreign data with providers ([Providers guide](/pyne-ts/docs/enduser/guides/providers)) or accept `na`.
+
+## How the pieces fit
+
+```mermaid
+flowchart TB
+  subgraph Host["Your app"]
+    APP[trade loop / dashboard / backtest]
+    BARS[(OHLCV bars)]
+  end
+  subgraph PyneTS
+    PARSE["parse()<br/>ANTLR → ASDL AST"]
+    RT["Runtime<br/>bar loop"]
+    TA["TaEngine<br/>per-call-site state"]
+    STG["Broker<br/>fills · risk · OCA"]
+  end
+  APP --> BARS --> RT
+  APP -->|source| PARSE --> RT
+  RT --> TA
+  RT --> STG
+  RT --> OUT["RuntimeResult<br/>or RuntimeStream events"]
+  OUT --> APP
+```
+
+## Where the bytes go
+
+- **Interpreter** walks the AST each bar — always available, best diagnostics.
+- **JS compile** (`mode: "compile"` / `"auto"`) emits one bar-loop function via `new Function` — faster for long backtests, subset semantics; see [JS compile](/pyne-ts/docs/reference/compile).
+- **Parse only** — `parse` / `unparse` / `dump` never evaluate; use them for tooling ([Parsing guide](/pyne-ts/docs/enduser/guides/parsing)).
+
+## Common misconceptions
+
+| Misconception                                 | Reality                                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| "`na` is `NaN`"                               | `na` is `null`. `NaN` input becomes `na`; `na` is never a number.                                 |
+| "Two identical `ta.sma` calls share state"    | No — state is per AST node (call site).                                                           |
+| "The runtime fetches data"                    | It never fetches. You pass bars; providers (`runProvider`) pass bars too.                         |
+| "`strategy.*` is a simulation after the fact" | The broker fills **during** the bar loop — next-bar open for market orders, Python semantics.     |
+| "`mode: "compile"` is a different language"   | Same language, same TA tables — different executor. See [parity](/pyne-ts/docs/reference/parity). |
+
+## See also
+
+- [Evaluating scripts](/pyne-ts/docs/enduser/guides/evaluating-scripts) — the same model as an API
+- [Runtime contract](/pyne-ts/docs/reference/runtime) — exact types and invariants
+- [Glossary](/pyne-ts/docs/enduser/reference/glossary)

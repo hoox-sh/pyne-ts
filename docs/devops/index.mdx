@@ -1,0 +1,97 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "DevOps"
+description: "How the PyneTS repo is built, tested, released, and verified — local setup, CI, grammar regen, release runbook, and distribution channels."
+---
+
+# DevOps
+
+## Abstract
+
+This section is for **maintainers and contributors**: how to get the repo green locally, how CI and the release pipeline work, how the ANTLR grammar is regenerated from PYNE, and how artifacts are distributed and verified. It assumes you have read [Core concepts](/pyne-ts/docs/enduser/getting-started/concepts); it assumes nothing about your CI provider knowledge beyond GitHub Actions basics.
+
+PyneTS is a **library and a CLI**, not a service — there is no staging fleet, no database, no uptime SLO. "DevOps" here means: reproducible builds, gated merges, signed release artifacts, and docs that keep up with the code.
+
+## Conceptual model
+
+```mermaid
+flowchart LR
+  subgraph dev["Local"]
+    SRC["src/ + test/"] --> T["bun test"]
+    SRC --> TC["tsc --noEmit"]
+    SRC --> BC["dep-cruiser boundaries"]
+  end
+  subgraph ci["CI (GitHub Actions)"]
+    CI["ci.yml<br/>test · build · pack dry-run"]
+    DK["docker.yml<br/>build + smoke"]
+  end
+  subgraph rel["Release (tag v*)"]
+    PUB["publish.yml<br/>npm (OIDC)"]
+    REL["release.yml<br/>binaries · .deb/.rpm · SHA256SUMS · attestation"]
+    IMG["docker.yml<br/>ghcr.io push"]
+  end
+  SRC --> CI --> DK
+  CI -->|tag| PUB & REL & IMG
+```
+
+## Page map
+
+| Page                                                        | What it covers                                                                           |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [Local development](/pyne-ts/docs/devops/local-development) | Clone, Bun, scripts, hooks, build outputs                                                |
+| [Architecture](/pyne-ts/docs/devops/architecture)           | Module map, layering rules, dependency-cruiser boundaries                                |
+| [Testing](/pyne-ts/docs/devops/testing)                     | Test layout, PYNE parity harness, coverage, what CI enforces                             |
+| [CI and workflows](/pyne-ts/docs/devops/ci-cd)              | `ci.yml`, `docker.yml`, `publish.yml`, `release.yml` — triggers, secrets, failure triage |
+| [Grammar and codegen](/pyne-ts/docs/devops/grammar)         | ANTLR regen from PYNE `.g4`, committed generated code, version coupling                  |
+| [Release runbook](/pyne-ts/docs/devops/release)             | Version bump → tag → npm + binaries + ghcr; verification and rollback                    |
+| [Distribution](/pyne-ts/docs/devops/distribution)           | Every channel: npm, CDN, GitHub Releases, deb/rpm, Docker, attestation verification      |
+
+## Invariants
+
+1. **Bun only** locally — no npm/yarn/pnpm lockfiles. npm is used solely by `publish.yml` (registry transport) and `npm pack --dry-run` checks.
+2. **`src/generated/` is committed and never hand-edited.** Regenerate with `bun run generate` (needs Java + the PYNE checkout).
+3. **Python wins** on semantics. DevOps encodes that as the parity harness, not as opinion.
+4. **Every release is reproducible from the tag** and carries the same version everywhere: npm, binaries, image, `.deb`, `.rpm`.
+5. **AGPL-3.0-or-later everywhere.** Every artifact carries `LICENSE` + `NOTICE` and a source pointer.
+
+## See also
+
+- [CONTRIBUTING.md](https://github.com/hoox-sh/pyne-ts/blob/main/CONTRIBUTING.md) — PR workflow
+- [End User guide](/pyne-ts/docs/enduser) — the other half of the docs
+- [Parity](/pyne-ts/docs/reference/parity) — how correctness is measured

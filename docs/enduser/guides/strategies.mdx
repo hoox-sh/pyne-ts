@@ -1,0 +1,145 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Strategies and the broker"
+description: "Run strategy() scripts end to end: orders, next-bar fills, commission/slippage/pyramiding, OCA, risk rules, and how to read the fills and summary."
+---
+
+# Strategies and the broker
+
+## Abstract
+
+A `strategy(...)` script runs through the same bar loop as an indicator, plus an in-process broker. Orders are placed by the script, filled by the broker against bar data, and reported in `events`, `fills`, and `strategy` on the result. This guide shows the full round trip — script, run, read the tape.
+
+## Execution semantics you can rely on
+
+- **Market orders fill at the open of the next bar.** An order placed on bar N never fills on bar N (PYNE 0.6.29 semantics, mirrored by PyneTS). `entry` / `order` / `exit` / `close` / `close_all` behave the same.
+- **Pending stop/limit orders** fill intra-bar when the bar's range crosses the trigger.
+- **Commission** is a fraction of notional (`0.001` = 0.1%); **slippage** is in price units added against the trade; **pyramiding** caps same-direction adds (`0` disables adds, omitted = unlimited).
+- **`strategy.cash` sizes by cash**; default order size comes from `default_qty_type` / `default_qty_value` when set in the script's `strategy()` call.
+- **`strategy.risk.*`** rules halt or shrink entries: allow long/short only, max position size, max drawdown, max consecutive loss days, max intraday loss, max intraday filled orders.
+- **OCA** (`strategy.oca_cancel`, tick-based groups) cancels/ reduces sibling orders on fill.
+- **Events** are emitted in bar order; each carries `bar` (index), `type`, `id`, `direction`, `qty`.
+
+## A complete example
+
+```ts
+import { Runtime } from "@hoox-sh/pyne-ts";
+
+const src = `//@version=5
+strategy("sma-cross", overlay=true, initial_capital=10000, default_qty_type=strategy.cash, default_qty_value=1000)
+fast = ta.sma(close, 5)
+slow = ta.sma(close, 20)
+if ta.crossover(fast, slow)
+    strategy.entry("L", strategy.long)
+if ta.crossunder(fast, slow)
+    strategy.close("L")
+`;
+
+const out = new Runtime("AAPL", {
+  broker: { commission: 0.001, slippage: 0.01, pyramiding: 1 },
+}).run(src, bars);
+
+if (out.error) throw new Error(out.error);
+
+// NOTE: a monotonic price ramp never produces a crossover — run this on data
+// with at least one turn (or your own symbol's bars) to see fills.
+console.table(out.fills); // { type: "fill", bar, id, side, qty, price }
+console.table(out.events); // entries / exits / cancels with bar index
+console.log(out.strategy); // { netprofit, maxDrawdown, wintrades, … }
+```
+
+Reading the summary:
+
+- `wintrades` / `losstrades` / `eventrades` — closed trades split by outcome; `eventrades` are breakeven trades.
+- `closedtrades` / `opentrades` — trade counts per side.
+- `grossprofit` / `grossloss` / `profitFactor` — gross aggregates; `profitFactor` is `grossprofit / |grossloss|`.
+- `openprofit` — unrealized P/L of positions still open at the last bar; `equity` = `initialCapital + netprofit + openprofit`.
+- `maxDrawdown` / `maxDrawdownPercent` / `maxRunup` / `maxRunupPercent` — peak-to-trough on equity.
+
+`out.fills` is the fill tape; `out.events` is the order lifecycle (entries, exits, cancels, OCA). There is no per-trade array on `out.strategy` — reconstruct trades by pairing entry/exit fills if you need them.
+
+## Risk rules and OCA
+
+```pine
+//@version=5
+strategy("risk-demo")
+strategy.risk.allow_entry_in(strategy.direction.long)
+strategy.risk.max_position_size(50)      // % of equity cap for entries
+strategy.risk.max_drawdown(10, strategy.percent)   // halt after -10% equity
+strategy.entry("L", strategy.long, oca_group="g1", oca_type=strategy.oca.cancel)
+```
+
+Risk rules are consulted **before** an entry fills: when blocked, the order is silently not placed (Pine semantics) and no event is emitted. Watch `out.strategy` and logs rather than expecting an error.
+
+## Broker semantics, precisely
+
+| Topic | Rule |
+| ────────────────── | Pace/shape |
+| Fill timing | Market orders → next bar open; never the placing bar |
+| Placement events | `close` / `close_all` emit their placement event immediately |
+| `entry_time` | Bar timestamp of the fill bar |
+| Commission | `commission` fraction of notional, both sides |
+| Slippage | `slippage` price units, always adverse to the taker |
+| Pyramiding | `0` = no same-direction adds; `N` allows N total entries in one direction |
+| OCA | `strategy.oca.cancel` cancels siblings on fill; `reduce` shrinks quantities |
+
+## Validating a strategy port
+
+When porting from TradingView or Python:
+
+1. Run the Python original (`pyne execute`) and PyneTS on the same bars.
+2. Compare `out.fills` bar-by-bar, then `out.strategy.netprofit`.
+3. If mismatch: check fill timing first (orders placed on the last bar never fill), then commission/slippage settings, then `pyramiding`.
+4. File persistent divergences against [Parity](/pyne-ts/docs/reference/parity).
+
+## Failure modes
+
+| Symptom | Cause | Fix |
+| ───────────────────────────────────────── | ──────────────────────────────────────────── | --- |
+| Zero fills, no error | Orders placed on the last bar (never fill) or risk rules blocked entries | check `strategy.risk.*`, inspect `events` |
+| `fills` present but `strategy` undefined | Zero broker activity (script never ordered) | check `out.events` and script logic |
+| P/L differs from TradingView | TV uses different fill/commission defaults | align commission/slippage; compare against Python PYNE, not TV |
+| `eventrades` counted as wins | Breakeven trades — they are neither | use `profitFactor`/gross values |
+| Exit price equals next open plus slippage | Working as specified | it is not a bug |
+
+## See also
+
+- [Evaluating scripts](/pyne-ts/docs/enduser/guides/evaluating-scripts)
+- [Runtime contract](/pyne-ts/docs/reference/runtime) — `RuntimeFill`, `StrategyEvent`, `StrategySummary`
+- [Runtime (PYNE)](https://hoox.sh/pyne/docs/runtime/builtins/strategy) — the oracle semantics for `strategy.*`

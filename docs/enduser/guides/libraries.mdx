@@ -1,0 +1,138 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Libraries"
+description: "Import Pine libraries in your scripts: registerLibrarySource, LibraryRegistry, version pinning, and soft stubs for unresolved imports."
+---
+
+# Libraries
+
+## Abstract
+
+Pine libraries (`library("Name")` + `export`) are how scripts share code. PyneTS resolves `import Namespace/Name/Version as alias` through an in-process registry — no network, no filesystem lookup. You either register the library source (it is parsed and executed once per run) or accept a **soft stub** so the import never crashes the script.
+
+## Conceptual model
+
+```mermaid
+flowchart LR
+  SRC["import User/MathLib/1 as ml"] --> LOOK{Registry lookup}
+  LOOK -->|source registered| PARSE["parse library once"] --> EXEC["evaluate library"] --> BIND["bind exports to ml.*"]
+  LOOK -->|no source| STUB["soft stub<br/>unknown fns → na"] --> BIND2["bind stub exports"]
+```
+
+Two registration surfaces, same registry:
+
+1. `runtime.registerLibrarySource(namespace, name, version, source)` — the common path.
+2. `new Runtime(sym, { libraries })` / per-call `{ libraries }` — a pre-built `LibraryRegistry` or an array of `LibrarySourceSpec`s.
+
+## Worked example
+
+```ts
+import { Runtime } from "@hoox-sh/pyne-ts";
+
+const mathlib = `//@version=5
+library("MathLib")
+export double(x) => x * 2
+export triple(x) => x * 3
+`;
+
+const rt = new Runtime("AAPL");
+rt.registerLibrarySource("User", "MathLib", 1, mathlib);
+
+const out = rt.run(
+  `//@version=5
+indicator("lib demo")
+import User/MathLib/1 as ml
+plot(ml.double(close))
+plot(ml.triple(close))
+`,
+  bars,
+);
+```
+
+Equivalent constructor form — handy when several scripts share libraries:
+
+```ts
+import { Runtime, LibraryRegistry } from "@hoox-sh/pyne-ts";
+
+const libraries = new LibraryRegistry();
+libraries.registerSource("User", "MathLib", 1, mathlibSource);
+const rt = new Runtime("AAPL", { libraries });
+```
+
+Or inline specs per run:
+
+```ts
+await rt.run(src, bars, {
+  libraries: [
+    { namespace: "User", name: "MathLib", version: 1, source: mathlibSource },
+  ],
+});
+```
+
+## Resolution rules
+
+| Step | Behavior |
+| 1 | `import A/B/N as x` → look up `(A, B, N)` in the registry (path lookup; monotonic `Math.trunc` on version). |
+| 2 | Library found → source is parsed; exports (functions, variables, types, enums) are bound under the alias. |
+| 3 | Not found → a **soft stub** module is bound. Calls to unknown exports return `na` (they do not throw). |
+| 4 | Known ArrayExtension-style helpers (`index_2d_to_1d`, `index_1d_to_2d`) resolve to real implementations even through stubs. |
+
+Version matching is exact on `Math.trunc(version)` — `1` and `1.0` are the same library; `2` is a different one.
+
+## What this is not
+
+- **Not a package manager.** No resolution of `@scope/pkg`, no fetching. You embed the source.
+- **Not TradingView's managed library registry.** Names and versions are yours.
+- **Not isolated per export.** A library is evaluated once per run like any script; its top-level `var` state persists for the run.
+
+## Failure modes
+
+| Symptom | Cause | Fix |
+| ────────────────────────────────────── | ──────────────────────────────────────────────── | --- |
+| `plot` prints `na` from a library fn | import unresolved → soft stub | register the source; check `namespace/name/version` exactly |
+| `ml.double is not a function` | export missing or name mismatch | library must literally `export double(x) => ...` |
+| Wrong version wins | duplicate registration; last `registerSource` wins | keep one registry per process, or per-run `libraries` |
+| Library compiles but plots `na` | syntax error inside library source | `pyne-ts check` the library file standalone |
+| Unexpected re-init of `var` | new `LibraryRegistry` per run | share one registry across runs (or accept re-eval) |
+
+## See also
+
+- [Evaluating scripts](/pyne-ts/docs/enduser/guides/evaluating-scripts)
+- [Runtime contract](/pyne-ts/docs/reference/runtime) — `LibrarySourceSpec`, registry notes
+- [Public API](/pyne-ts/docs/reference/public-api) — `LibraryRegistry`, `LibraryModule`, `STUB_KNOWN_EXPORTS`

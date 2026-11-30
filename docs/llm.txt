@@ -1,5 +1,5 @@
 PyneTS — consolidated docs index for LLM consumption
-Generated: 2026-11-26
+Generated: 2026-11-30
 Source: github.com/hoox-sh/pyne-ts/docs
 Public: https://hoox.sh/pyne-ts/docs
 Repository: https://github.com/hoox-sh/pyne-ts
@@ -9,14 +9,39 @@ interpret, JS-compile. Python pynescript is the source of truth; when
 semantics disagree, Python wins. Package: @hoox-sh/pyne-ts (current 0.12.1).
 Not a Cloudflare Worker, not Numba, not a TradingView product.
 
-PAGES
-- https://hoox.sh/pyne-ts/docs — PyneTS hub: what it is / is not, install quickstart, numbers vs PARITY.md, interface surface
-- https://hoox.sh/pyne-ts/docs/install — install via Bun / npm / esm.sh; Node vs Bun entries; CLI needs Bun; engines bun>=1.2, node>=20
-- https://hoox.sh/pyne-ts/docs/cli — pyne-ts check / format / run / dump / info; Rich TTY, JSON on pipes; exit codes 0/1/2
-- https://hoox.sh/pyne-ts/docs/runtime — Runtime.run contract: na is null, lookback, call-site TA, request.security without data → na, streaming + realtime windows, providers
-- https://hoox.sh/pyne-ts/docs/compile — mode compile|auto, JS bar-loop emit (Python object-mode analog, not Numba); shared descriptor tables with interpret
-- https://hoox.sh/pyne-ts/docs/parity — how to compare against Python Runtime.run; snapshot: PYNE 0.6.32, 941/941 builtins, 1,468 tests (interpret + compile)
-- https://hoox.sh/pyne-ts/docs/missing-features — current gap list vs Python pynescript.runtime (short) and what closed in waves 11-14
+SITE MAP
+- https://hoox.sh/pyne-ts/docs — hub: what it is / is not, numbers vs PARITY.md, pick a track
+- End User track
+  - https://hoox.sh/pyne-ts/docs/enduser — end user hub: who this is for, mental model, reading order
+  - https://hoox.sh/pyne-ts/docs/enduser/getting-started/installation — Bun / npm / esm.sh; Node vs Bun entries; CLI needs Bun; engines bun>=1.2, node>=20
+  - https://hoox.sh/pyne-ts/docs/enduser/getting-started/quick-start — five-minute path: CLI smoke test and library run
+  - https://hoox.sh/pyne-ts/docs/enduser/getting-started/concepts — bars, series, na, lookback, call-site TA state, realtime model
+  - https://hoox.sh/pyne-ts/docs/enduser/guides/evaluating-scripts — Runtime.run end to end: inputs, broker, result anatomy, error envelope, guard rails
+  - https://hoox.sh/pyne-ts/docs/enduser/guides/streaming — RuntimeStream push/updateLastBar/appendBars/close; realtime windows (realtimeBars/Ticks/FromBar)
+  - https://hoox.sh/pyne-ts/docs/enduser/guides/providers — MemoryProvider / StaticMapProvider / JsonBarProvider; runProvider; request.security policy
+  - https://hoox.sh/pyne-ts/docs/enduser/guides/strategies — strategy.* semantics, next-bar fills, broker (commission/slippage/pyramiding), OCA, risk rules, StrategySummary
+  - https://hoox.sh/pyne-ts/docs/enduser/guides/libraries — registerLibrarySource, LibraryRegistry, soft stubs for unresolved imports
+  - https://hoox.sh/pyne-ts/docs/enduser/guides/parsing — parse / unparse / dump / tokenize; PinescriptSyntaxError; AST shape
+  - https://hoox.sh/pyne-ts/docs/enduser/guides/cli — pyne-ts check / format / run / dump / info; Rich TTY, JSON on pipes; exit codes 0/1/2
+  - https://hoox.sh/pyne-ts/docs/enduser/guides/troubleshooting — symptom → cause → fix for parse/runtime/compile/environment failures
+  - https://hoox.sh/pyne-ts/docs/enduser/reference/glossary — term-of-art definitions
+  - https://hoox.sh/pyne-ts/docs/enduser/reference/faq — scope, correctness, licensing, security questions
+- Reference track
+  - https://hoox.sh/pyne-ts/docs/reference/runtime — run() contract: na is null, lookback, call-site TA, streaming + realtime, providers
+  - https://hoox.sh/pyne-ts/docs/reference/compile — mode compile|auto, JS bar-loop emit (Python object-mode analog, not Numba); shared TA descriptor tables
+  - https://hoox.sh/pyne-ts/docs/reference/public-api — every export from @hoox-sh/pyne-ts, grouped, with types and stability notes
+  - https://hoox.sh/pyne-ts/docs/reference/parity — comparing against Python Runtime.run; snapshot PYNE 0.7.6 · 942/942 builtins
+  - https://hoox.sh/pyne-ts/docs/reference/missing-features — what still differs from Python; what closed in waves 11–14
+- DevOps track
+  - https://hoox.sh/pyne-ts/docs/devops — DevOps hub: local dev, CI, release, distribution
+  - https://hoox.sh/pyne-ts/docs/devops/local-development — clone, bun install, scripts, repo layout, gotchas
+  - https://hoox.sh/pyne-ts/docs/devops/architecture — module map, dependency-cruiser boundary rules, interpret vs compile
+  - https://hoox.sh/pyne-ts/docs/devops/testing — test layout, PYNE parity harness (PYNESCRIPT_ROOT), coverage, CI gates
+  - https://hoox.sh/pyne-ts/docs/devops/ci-cd — ci.yml / docker.yml / publish.yml / release.yml: triggers, secrets, triage
+  - https://hoox.sh/pyne-ts/docs/devops/grammar — ANTLR regeneration from PYNE .g4; committed generated code; resolution order
+  - https://hoox.sh/pyne-ts/docs/devops/release — tag → npm + binaries + .deb/.rpm + ghcr; verification; rollback
+  - https://hoox.sh/pyne-ts/docs/devops/distribution — channels at a glance, verification (SHA256SUMS, attestation), AGPL obligations, what is not distributed
+- Legacy paths (kept as redirects): /install /cli /runtime /compile /parity /missing-features
 
 AUTHORITY
 - PARITY.md in the repo (https://github.com/hoox-sh/pyne-ts/blob/main/PARITY.md) is the live parity status; the docs quote it, they do not replace it.

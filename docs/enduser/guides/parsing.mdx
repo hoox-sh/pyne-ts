@@ -1,0 +1,159 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Parsing and the AST"
+description: "parse, unparse, dump, tokenize, ParseMode, PinescriptSyntaxError — building AST tooling on the same grammar the runtime uses."
+---
+
+# Parsing and the AST
+
+## Abstract
+
+PyneTS exposes the same front end the evaluator uses: ANTLR-generated lexer/parser (from the shared PYNE grammar), an ASDL-style AST, `unparse` to round-trip source, and `dump` for debugging. Use these for linters, formatters, migrations, codemods — anything that needs to understand Pine without evaluating it.
+
+## Conceptual model
+
+```mermaid
+flowchart LR
+  SRC["source string"] --> LEX["PinescriptLexer"]
+  LEX --> PAR["PinescriptParser"]
+  PAR --> AST["ASDL AST<br/>kind · lineno · col_offset"]
+  AST --> UNP["unparse() → source"]
+  AST --> DMP["dump() → s-expression"]
+  AST --> RT["Runtime.run"]
+```
+
+The AST is **not** generated at install time from your local PYNE — the generated parser is committed (`src/generated/`), produced from the PYNE `.g4` files at release time. Do not hand-edit it; see [Grammar and codegen](/pyne-ts/docs/devops/grammar).
+
+## API surface
+
+### `parse(source, filename?, mode?)`
+
+```ts
+import { parse, PinescriptSyntaxError } from "@hoox-sh/pyne-ts";
+
+try {
+  const tree = parse(source); // mode "exec" (default): whole script
+  // const expr = parse("1 + 2", "<stdin>", "eval");  // single expression
+} catch (err) {
+  if (err instanceof PinescriptSyntaxError) {
+    console.error(`${err.lineno}:${err.col_offset}: ${err.message}`);
+  } else {
+    throw err;
+  }
+}
+```
+
+- `mode: "exec"` parses a full script (`start_script`). This is what the runtime uses.
+- `mode: "eval"` parses a single expression (`start_expression`) — useful for REPLs and expression tooling.
+- On syntax errors the parser throws `PinescriptSyntaxError` carrying `lineno` / `col_offset` (1-based line, 0-based column). No partial tree is returned.
+- `tree.annotations` carries `//@version` / `//@...` pragma text when present.
+- Parsed trees are immutable by convention; `Runtime.run` caches parsed trees by source text (LRU, 32 entries).
+
+### `unparse(tree)`
+
+```ts
+import { parse, unparse } from "@hoox-sh/pyne-ts";
+
+const normalized = unparse(parse(source));
+```
+
+Round-trip is **not** guaranteed to be byte-identical (comments survive as annotations; spacing and grouping may change). It _is_ guaranteed parseable and semantically identical for anything the evaluator supports — that is what [`pyne-ts format`](/pyne-ts/docs/enduser/guides/cli) relies on.
+
+### `dump(tree, options?)`
+
+```ts
+import { dump, parse } from "@hoox-sh/pyne-ts";
+console.log(dump(parse(source))); // s-expression with annotated fields
+console.log(dump(tree, { annotate_fields: false }));
+```
+
+Compact structural rendering for debugging and snapshot tests. `annotate_fields: false` drops `field=` prefixes. Note the CLI's `dump --full` removes the 80-line display cap — the API itself never truncates.
+
+### `tokenize(source)`
+
+Raw ANTLR token stream (`Token[]`), including `EOF`. Useful for syntax highlighters and shallow scanners that shouldn't build a tree.
+
+## The AST shape
+
+Nodes are plain objects with a discriminant `kind` plus ASDL positions:
+
+```ts
+interface Script {
+  kind: "Script";
+  body: stmt[];
+  annotations: string[]; // //@version etc.
+}
+
+// every node: kind, lineno, col_offset, end_lineno, end_col_offset
+```
+
+Statement and expression kinds mirror the Python ASDL (`Assign`, `If`, `Expr`, `Call`, `Name`, `Constant`, `BinOp`, …). Field names are Python's — `lineno`, `col_offset` — not `lineNumber` / `column`. Tools that walk the tree should switch on `kind` and never assume fields beyond the ASDL schema.
+
+## Worked example — a tiny linter
+
+```ts
+import { parse } from "@hoox-sh/pyne-ts";
+
+function hasTrailingPlot(source: string): boolean {
+  const tree = parse(source);
+  const body = (
+    tree as { body: Array<{ kind: string; value?: { id?: { id?: string } } }> }
+  ).body;
+  const last = body.at(-1);
+  return last?.kind === "Expr" && last?.value?.id?.id === "plot";
+}
+```
+
+(For real linting, walk recursively — this is the shape, not a complete linter.)
+
+## Failure modes
+
+| Symptom | Cause | Fix |
+| ─────────────────────────────────────────── | ──────────────────────────────────── | --- |
+| `PinescriptSyntaxError` with `lineno: null` | lexer hit an unrecoverable token | check the raw bytes — BOM, CRLF is fine, unusual unicode is not |
+| `unparse` output re-parses but text differs | normalization is by design | compare ASTs (`JSON.stringify`), not bytes |
+| `eval` mode on a full script | wrong `ParseMode` | `"eval"` is single-expression only |
+| AST fields missing after spread copy | `kind` lost | copy with object spread but keep `kind` verbatim |
+
+## See also
+
+- [CLI](/pyne-ts/docs/enduser/guides/cli) — `dump`, `check`, `format`
+- [Grammar and codegen](/pyne-ts/docs/devops/grammar) — how `src/generated/` is produced
+- [Runtime contract](/pyne-ts/docs/reference/runtime) — what the evaluator does with the tree
+- [Public API](/pyne-ts/docs/reference/public-api)

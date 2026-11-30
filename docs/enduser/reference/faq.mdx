@@ -1,0 +1,94 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "FAQ"
+description: "Frequently asked questions about @hoox-sh/pyne-ts: scope, data sources, correctness, performance, licensing."
+---
+
+# FAQ
+
+## Is this a TradingView replacement?
+
+No. PyneTS evaluates Pine-flavored scripts against bars **you** supply. There is no hosted chart, no account, no market data feed, and no TradingView affiliation. It is the evaluation core you embed in your own product. For the full charting product built on the same language, see [AXIS](https://hoox.sh/axis/docs); for the Python runtime and language reference, see [PYNE](https://hoox.sh/pyne/docs).
+
+## Is it a port of Pine, or a reimplementation?
+
+A port of **PYNE**, which is itself a reimplementation of Pine semantics. Grammar comes from the shared PYNE `.g4` files (not forked here); semantics come from `pynescript.runtime`, the Python source of truth. When in doubt, Python wins.
+
+## Does it fetch market data for me?
+
+Never. You pass `OHLCVBar[]`. Convenience adapters (`MemoryProvider`, `StaticMapProvider`, `JsonBarProvider`) exist, but the network calls, credentials, caching, and rate limits are yours. See [Providers](/pyne-ts/docs/enduser/guides/providers).
+
+## Which Pine version?
+
+`//@version=5` and `//@version=6` scripts, as supported by PYNE. v3/v4-style bare TA names (`sma`, `rsi`, …) resolve when Python resolves them.
+
+## How close is this to TradingView's actual output?
+
+On the covered builtin surface, PyneTS targets **Python PYNE**, not TradingView byte-for-byte. Where TradingView and Python differ, PyneTS follows Python. Where PYNE is silent or buggy, we record the decision in [PARITY.md](https://github.com/hoox-sh/pyne-ts/blob/main/PARITY.md) rather than invent behaviour.
+
+## Does `request.security` work?
+
+Same-symbol, same/higher timeframe: yes — passthrough of the current sample (host forward-fills). Foreign symbol: always `na`. PyneTS does not invent foreign data. See [Providers](/pyne-ts/docs/enduser/guides/providers).
+
+## Is it safe to run untrusted scripts?
+
+Reasonably, with caveats. The evaluator is not a security sandbox: `while`/`for` loops are capped (`whileCap`, `forCap`), `maxBars` caps input size, `timeout_seconds` caps wall-clock (interpret mode), and there is no filesystem/network access from scripts. But "not a sandbox" is the honest framing — run hostile input in a separate process/worker with OS-level limits. In the browser, prefer `mode: "interpret"` under a strict CSP; `compile` needs `unsafe-eval`.
+
+## Why is compile mode different from interpret?
+
+`compile` emits a JS bar-loop and runs it — that is the object-mode analog of Python's compile, **not** Numba. It is faster for long backtests but covers a slightly smaller semantic surface and reports `auto_backend` / `compile_fallback_reason` when used via `auto`. The default is `interpret`, matching Python's default.
+
+## How do I cite behaviour I disagree with?
+
+Open an issue with: the script, the bars (or a minimal synthetic set), what Python PYNE prints, what PyneTS prints. "TradingView shows X" is not a bug report we can act on; "Python shows X, PyneTS shows Y" is.
+
+## Can I use this in a commercial product?
+
+PyneTS is **AGPL-3.0-or-later**. Network use of a modified version triggers §13 source-offer obligations. Distribute unmodified or comply; or contact the copyright holder for a commercial license. See [LICENSE](https://github.com/hoox-sh/pyne-ts/blob/main/LICENSE) and [NOTICE](https://github.com/hoox-sh/pyne-ts/blob/main/NOTICE). Not legal advice.
+
+## Where do I ask questions?
+
+- Usage questions / bugs: [github.com/hoox-sh/pyne-ts/issues](https://github.com/hoox-sh/pyne-ts/issues)
+- PYNE language semantics: [github.com/hoox-sh/pyne/issues](https://github.com/hoox-sh/pyne/issues)
+- Security reports: see [SECURITY.md](https://github.com/hoox-sh/pyne-ts/blob/main/SECURITY.md)
+
+## See also
+
+- [Glossary](/pyne-ts/docs/enduser/reference/glossary)
+- [Troubleshooting](/pyne-ts/docs/enduser/guides/troubleshooting)

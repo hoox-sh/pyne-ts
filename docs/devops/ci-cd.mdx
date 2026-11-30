@@ -1,0 +1,127 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "CI and workflows"
+description: "The four GitHub Actions workflows: what triggers them, what they build and publish, which secrets they need, and how to triage failures."
+---
+
+# CI and workflows
+
+## Abstract
+
+Four workflows, all in `.github/workflows/`:
+
+| Workflow         | File          | Trigger                                | Publishes?                                        |
+| ---------------- | ------------- | -------------------------------------- | ------------------------------------------------- |
+| CI               | `ci.yml`      | push/PR to `main`                      | never                                             |
+| Docker           | `docker.yml`  | push to `main`, PRs, `v*` tags         | pushes `ghcr.io/hoox-sh/pyne-ts` **only on tags** |
+| Release binaries | `release.yml` | `v*` tag push (or manual dry run)      | GitHub Release assets, **only on tags**           |
+| Publish to npm   | `publish.yml` | `v*` tag push / manual `dry_run=false` | npm registry                                      |
+
+The tag `v*` is the single go/no-go signal. Branches and PRs build and test but publish nothing.
+
+## `ci.yml` — the merge gate
+
+Bun 1.4.4 (pinned — dependabot does not track it), Node 22 for the bundle smoke test:
+
+1. `bun install --frozen-lockfile`
+2. `bun run typecheck` — `tsc --noEmit` (generated code excluded)
+3. `bun run lint:boundaries` — dependency-cruiser layering (see [Architecture](/pyne-ts/docs/devops/architecture))
+4. `bun test --coverage` → `coverage/lcov.info` → Codecov (`codecov.yml`), token from `CODECOV_TOKEN`
+5. `bun run build` then a **Node smoke test**: `import { parse, Runtime }` from `dist/index.js`, parse + run two bars
+6. `npm pack --dry-run` — the tarball must stay sane (file list, size)
+
+Concurrency cancels superseded runs on the same ref. No secrets required; it passes on a fork.
+
+## `docker.yml` — image build + ghcr push
+
+Every push/PR builds `linux/amd64` and runs a smoke: `docker run pyne-ts:ci info` must print the repository `package.json` version, and `--help` must exit 0. On `v*` tags the same pipeline pushes multi-arch (`amd64` + `arm64`) to `ghcr.io/hoox-sh/pyne-ts` with tags `<version>` and `latest`, with provenance + SBOM attestations (OIDC, `GITHUB_TOKEN`, no external secret).
+
+The Dockerfile is a two-stage build (deps → runner), non-root `pyne` user (uid 10001), Bun runtime (Node is deliberately absent), production deps + `src/` + `LICENSE` + `NOTICE` in the final stage. `org.opencontainers.image.source/revision` labels point back at the tag.
+
+## `publish.yml` — npm
+
+Two jobs:
+
+1. **check** — full typecheck + tests + build + `npm pack --dry-run`, uploads the tarball as a workflow artifact.
+2. **publish-npm** — only on `v*` tags (or `workflow_dispatch` with `dry_run=false`). Auth, in order of preference:
+   - **Trusted Publishing (OIDC)** — default; requires the npmjs.com Trusted Publisher to point at `hoox-sh/pyne-ts` / `publish.yml` / environment `npm`. Note: the publisher registration may still name the pre-rename repo (`hoox-sh/pynets`) — see the comment in the workflow; if OIDC publish fails with a 403/404 on PUT, that is the cause, not your token.
+   - **`NPM_TOKEN_HOOXSH`** — granular automation token; used when set.
+
+Publish uses `npm publish --access public --provenance` with `id-token: write`. Provenance links the tarball to the tag and workflow.
+
+## `release.yml` — binaries, debs, rpms, checksums, attestation
+
+Matrix over `bun-linux-x64`, `bun-linux-arm64`, `bun-darwin-arm64`, `bun-windows-x64`:
+
+1. `bun build --compile --minify` per target → archive (`.tar.gz`; `.zip` for Windows) with `LICENSE`, `NOTICE`, `SOURCE.txt` (AGPL §6 pointer at the tag).
+2. Linux targets additionally build `.deb` + `.rpm` via **nfpm** (version pinned + checksum-verified in the workflow, config in `packaging/nfpm.yaml`), with the same staged layout (`/usr/bin/pyne-ts`, docs under `/usr/share/doc/pyne-ts/`).
+3. A checksum job concatenates everything into `SHA256SUMS` and verifies it.
+4. **Sigstore keyless attestation** (`actions/attest-build-provenance`) covers every asset in `SHA256SUMS` — tags only, never dry runs.
+5. GitHub Release is created with all assets (`softprops/action-gh-release`), including `.deb`/`.rpm`, with verification instructions in the body.
+6. A smoke step asserts the linux-x64 binary reports the tag's version.
+
+`workflow_dispatch` runs the same build but stops before the release — use it as a rehearsal.
+
+## Triage matrix
+
+| Symptom                      | Likely cause                                                    | First move                                                                |
+| ---------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `ci.yml` red, typecheck only | generated code drift                                            | `bun run generate` against the pinned PYNE; commit `src/generated`        |
+| `ci.yml` red, boundaries     | import crossed a module entry point                             | restructure import; see [Architecture](/pyne-ts/docs/devops/architecture) |
+| npm publish 403/404 OIDC     | Trusted Publisher still points at `hoox-sh/pynets`              | npmjs.com → package settings → fix repo; or set `NPM_TOKEN_HOOXSH`        |
+| npm publish EOTP             | token without bypass 2FA                                        | use granular token with automation scope                                  |
+| Release attestation missing  | not a tag push, or `id-token`/`attestations` permission removed | check trigger and permissions block                                       |
+| ghcr push denied             | not a tag; or `packages: write` missing                         | tags only; it is set in the workflow already                              |
+| Codecov upload red           | token expired/absent                                            | job uses `fail_ci_if_error: false` — safe to ignore for forks             |
+
+## Secrets inventory
+
+| Secret             | Where used    | Purpose                                                             |
+| ------------------ | ------------- | ------------------------------------------------------------------- |
+| `CODECOV_TOKEN`    | `ci.yml`      | coverage upload (optional)                                          |
+| `NPM_TOKEN_HOOXSH` | `publish.yml` | npm publish fallback when OIDC unavailable                          |
+| `GITHUB_TOKEN`     | all           | scoped per-job (`contents`, `packages`, `id-token`, `attestations`) |
+
+No long-lived registry credentials exist for the default path — OIDC is the point.
+
+## See also
+
+- [Release runbook](/pyne-ts/docs/devops/release) — the human checklist for cutting a version
+- [Distribution](/pyne-ts/docs/devops/distribution) — channels, verification, AGPL obligations
+- [Testing](/pyne-ts/docs/devops/testing)

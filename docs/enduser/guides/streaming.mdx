@@ -1,0 +1,187 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Streaming and realtime"
+description: "RuntimeStream for live bars, updateLastBar for forming-bar re-ticks, and realtime windows for multi-tick bars — semantics, rollback rules, and worked examples."
+---
+
+# Streaming and realtime
+
+## Abstract
+
+Two API families model "the market is moving right now":
+
+- **`RuntimeStream`** — a push API: `stream.push(bar)` appends a new bar, `stream.updateLastBar(bar)` re-ticks the forming bar, `stream.appendBars([...])`, `stream.close()`.
+- **Realtime windows** on `Runtime.run` — `realtimeLastBar`, `realtimeBars`, `realtimeFromBar`, `realtimeTicks` — for one-shot evaluation where a trailing window of bars is visited as unconfirmed ticks.
+
+Both exist in Python as well; the semantics are the same, because both are the same engine.
+
+## Conceptual model
+
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant S as RuntimeStream
+  participant E as Engine
+  H->>S: push(bar₁)
+  S->>E: bar₁ (isrealtime=1)
+  E-->>H: on("bar") → result₁
+  H->>S: updateLastBar(bar₁')
+  S->>E: re-execute bar₁ only (state rolled back)
+  E-->>H: on("bar") → result₁'
+  H->>S: push(bar₂)
+  Note over S: bar₁ is replayed as history<br/>bar₂ runs fresh
+  S->>E: bar₂ (isrealtime=1)
+  E-->>H: on("bar") → result₂
+  H->>S: close()
+  S->>E: bar₂ committed (isrealtime=0)
+  E-->>H: on("end") → result
+```
+
+The mental model that prevents every surprise: **the forming bar is re-run, not patched.** All state that would change (TA windows, `var`, broker state, plot cells) is rolled back to the pre-bar snapshot and recomputed from the tick's OHLCV. Nothing incrementally "corrects" the previous tick.
+
+## `RuntimeStream` API
+
+```ts
+import { Runtime } from "@hoox-sh/pyne-ts";
+
+const rt = new Runtime("AAPL");
+const stream = rt.stream(source);
+
+stream.on("bar", (out) => console.log("bar", out.count, out.plots));
+stream.on("error", (err) => console.error(err));
+stream.on("end", (out) => console.log("final", out.count));
+
+stream.push({
+  time: t1,
+  open: 100,
+  high: 101,
+  low: 99.5,
+  close: 100.5,
+  volume: 800,
+});
+stream.push({
+  time: t2,
+  open: 100.5,
+  high: 103,
+  low: 100,
+  close: 102.5,
+  volume: 900,
+});
+stream.updateLastBar({
+  time: t2,
+  open: 100.5,
+  high: 104,
+  low: 100,
+  close: 103.5,
+  volume: 1200,
+});
+stream.appendBars([b3, b4]); // equivalent to two push() calls; returns the last result
+stream.close(); // commit the forming bar
+```
+
+Semantics, precisely:
+
+| Method | Advances `barCount`? | What happens |
+| ──────────────── | -------------------- | ------------------------------------------------------------------- |
+| `push(bar)` | yes | Previous forming bar is committed to history; new bar evaluated |
+| `updateLastBar` | no | Pre-bar snapshot restored; the bar is re-evaluated with new OHLCV |
+| `appendBars` | yes, N times | Convenience loop over `push`; returns the final result |
+| `close()` | no | Commits the forming bar (`realtimeLastBar: false`); fires `"end"` |
+
+- In **interpret** mode the stream keeps a persistent `RuntimeSession` — incremental, O(1) per tick plus replay of the forming bar.
+- In **compile** / **auto** mode the stream re-runs the prefix on each call (correct, simpler, slower). Use interpret (default) for live feeds.
+- `barstate.isrealtime` is `1` on the forming bar, `barstate.isconfirmed` is `0`; after `close()` they flip.
+- Once closed, `push` returns `undefined` and `updateLastBar` throws — check `stream.barCount` if you need the count.
+
+## Realtime windows on `Runtime.run`
+
+For a batch run where the _tail_ of the array is an unconfirmed realtime window:
+
+```ts
+rt.run(source, bars, { realtimeLastBar: true }); // last bar is forming
+rt.run(source, bars, { realtimeFromBar: 240, realtimeTicks: 3 });
+rt.run(source, bars, { realtimeBars: 5, realtimeTicks: 2 });
+```
+
+Rules (identical to Python):
+
+- Precedence: `realtimeFromBar` > `realtimeBars` > `realtimeLastBar` / `realtimeTicks`.
+- Every bar in the window is visited once per tick; `realtimeTicks` defaults to 1.
+- On intermediate ticks, `var`-scope, containers (array/map/UDT/matrix), UDF-site state, plot cells, TA windows and broker state roll back; `varip` re-initializes per tick; `once` commits only on the confirmed tick.
+- Plots capture the **final** tick per bar.
+
+## Worked example — live Keltner channel
+
+```ts
+const src = `//@version=5
+indicator("Keltner", overlay=true)
+mid = ta.ema(close, 20)
+atr = ta.atr(10)
+plot(mid + 2 * atr, "upper")
+plot(mid, "mid")
+plot(mid - 2 * atr, "lower")
+`;
+
+const stream = new Runtime("AAPL").stream(src);
+for await (const tick of marketData) {
+  // your feed
+  const out = stream.push(tick); // or updateLastBar(tick) on ticks
+  dashboard.update(out?.plots);
+}
+stream.close();
+```
+
+Use `push` when a new minute opens; use `updateLastBar` when your feed emits mid-bar ticks for the _same_ minute; use `close()` on shut-down so `once(...)`-guarded state commits.
+
+## Failure modes
+
+| Symptom | Cause | Fix |
+| ────────────────────────---------------------- | ------------------------------------------------- | --- |
+| Plots "jump" on the forming bar | Expected — it re-evaluates; use `updateLastBar` | keep last tick, don't push twice for one bar |
+| `barCount` larger than bars pushed | — | `barCount` counts evaluated bars, not pushes; it equals pushes before `close()` |
+| `once` blocks re-fire every tick | expected outside the realtime window | they commit only on confirmed bars — check `barstate.isconfirmed` |
+| Strategy fills duplicate on ticks | broker state rolls back each tick by design | read fills only after `close()` / on confirmed bars |
+| Compile mode slower in streams | prefix re-run | use default interpret mode for streaming |
+
+## See also
+
+- [Evaluating scripts](/pyne-ts/docs/enduser/guides/evaluating-scripts) — batch `run()`
+- [Runtime contract](/pyne-ts/docs/reference/runtime) — exact stream types and realtime options
+- [Strategies and the broker](/pyne-ts/docs/enduser/guides/strategies)
+- [Runtime (PYNE)](https://hoox.sh/pyne/docs/runtime) — the oracle semantics this mirrors

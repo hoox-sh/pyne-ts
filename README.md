@@ -26,9 +26,9 @@
 [![Bun](https://img.shields.io/badge/Bun-1.4-000000?style=flat-square&logo=bun&logoColor=white)](https://bun.sh)
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-1%2C468-22c55e?style=flat-square)](test)
-[![Builtins](https://img.shields.io/badge/builtins-941%2F941-3776ab?style=flat-square)](PARITY.md)
-[![PYNE parity](https://img.shields.io/badge/PYNE-0.6.32-22c55e?style=flat-square)](PARITY.md)
+[![Tests](https://img.shields.io/badge/tests-1%2C471-22c55e?style=flat-square)](test)
+[![Builtins](https://img.shields.io/badge/builtins-942%2F942-3776ab?style=flat-square)](PARITY.md)
+[![PYNE parity](https://img.shields.io/badge/PYNE-0.7.6-22c55e?style=flat-square)](PARITY.md)
 [![npm downloads](https://img.shields.io/npm/dm/@hoox-sh/pyne-ts?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@hoox-sh/pyne-ts)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](CONTRIBUTING.md)
 
@@ -46,12 +46,12 @@ Python [`pynescript.runtime`](https://github.com/hoox-sh/pyne) is the **source o
 
 | Metric                        | Value                                                                                |
 | ----------------------------- | ------------------------------------------------------------------------------------ |
-| PYNE-registered builtins      | **941 / 941** resolve                                                                |
+| PYNE-registered builtins      | **942 / 942** resolve                                                                |
 | TA methods on shared tables   | **165**                                                                              |
 | Dispatch names (bare + `ta.`) | **317**                                                                              |
 | Descriptor tables             | **11**                                                                               |
-| Tests                         | **1,468** across 122 files · 1,322 pass · 146 skip · 0 fail                          |
-| Parity target                 | **PYNE 0.6.32**                                                                      |
+| Tests                         | **1,471** across 122 files · 1,324 pass · 147 skip · 0 fail                          |
+| Parity target                 | **PYNE 0.7.6**                                                                       |
 | Bundles                       | index **1.3 MB** · browser **757 kB** · parser-only **587 kB** (browser: **335 kB**) |
 | Engines                       | interpret · JS compile (`new Function`) · auto                                       |
 | Package                       | `@hoox-sh/pyne-ts` **0.12.1**, AGPL-3.0-or-later, Node 20+ (library) · Bun (CLI)     |
@@ -321,21 +321,21 @@ plot(na == na ? 1 : 0)`,
 | **Parser**      | ANTLR4 v5/v6 grammar, ASDL AST, `parse` / `unparse` / `dump` / `tokenize`, indentation and line-join rules      |
 | **Runtime**     | Deterministic bar loop, `interpret` / `compile` / `auto`, sessions, strategies, alerts, drawings                |
 | **Streaming**   | `RuntimeStream`, forming-bar re-ticks, multi-tick realtime windows, full state rollback                         |
-| **TA**          | 165 methods on shared descriptors; 941 PYNE builtin names resolve; v3/v4 bare aliases                           |
+| **TA**          | 165 methods on shared descriptors; 942 PYNE builtin names resolve; v3/v4 bare aliases                           |
 | **Language**    | `var` / `varip` / `:=`, tuples, `if` / `for` / `while` / `switch`, UDFs, `type` / `enum`, `import`, `library()` |
 | **Collections** | Near-full `array.*`, `matrix.*` (`inv` / `pinv` / eigen / rank / kron), `map.*`                                 |
 | **Strategy**    | Entries/exits, pending limit/stop, commission, slippage, pyramiding, `strategy.risk.*`, OCA                     |
 | **Providers**   | `MemoryProvider`, `StaticMapProvider`, `JsonBarProvider`, `runProvider`, in-process library registry            |
 | **CLI**         | `check`, `format`, `run`, `dump`, `info`; rich TTY or plain JSON                                                |
-| **Parity**      | Python `pynescript.runtime` is SoT; 1,468 tests; PYNE 0.6.32                                                    |
+| **Parity**      | Python `pynescript.runtime` is SoT; 1,471 tests; PYNE 0.7.6                                                     |
 
 ### Language and builtins
 
 Wired through one dispatcher (`src/runtime/interpret.ts`). Not a second engine.
 
-**`ta.*`** — SMA/EMA/RMA/WMA/VWMA/HMA/ALMA/DEMA/TEMA/KAMA/SWMA, RSI, ATR, Supertrend, Keltner, BB/BBW, MACD, Stoch, CCI, WPR, DMI/ADX, SAR, MFI, CMO, TSI, COG, stdev/dev/variance, highest/lowest, crossover/crossunder, volume (OBV, PVT, AD, WAD, NVI/PVI, III, WVAD), pivots, barssince, valuewhen, percentiles, and the v3/v4 bare names. Also `uo`, `rci`, `dpo`, `kst`, `stochrsi`, `donchian`, `ichimoku`, `bb_pct`, `emv`, `fractal`, `atr_stop`, `zigzag`, the Python bar-mode detectors (`hammer`, `gap_detector`, `macd_signal`, `acceleration_factor`, `stoch_smooth`, `engulfing`, `inside_bar_pattern`, `double_top_bottom`, `voi`, `bid_ask_imbalance`, `rsi_oversold_overbought`, `rsi_divergence`, `cumulative_delta`, `volume_momentum`, `volume_profile_high` / `low`, `volume_thrust`), and the statistical / risk analytics waves: `sma_weighted`, `apo`, `atr_normalized`, `beta`, `r_squared`, `comovement`, `skewness`, `kurtosis`, `volume_weighted_momentum`, `parkinson`, `garman_klass`, `mean_reversion_score`, `market_condition`, `order_flow_imbalance`, `liquidity_score`, `fear_greed_index`, `crowd_sentiment`, `smart_money_flow`, `trend_confirmation_score`, `max_loss_level`, `profit_lock_level`, `position_sizing`, `kelly_criterion`, `risk_reward_ratio`, `risk_reward_asymmetry`, `probability_of_movement`, `trend_strength`, `breakeven_level`, `market_structure_pivot`, `position_sizing_score`, `trailing_exit_level`, `optimal_entry_zone`, `mean_reversion_entry`, `multi_timeframe_signal`, `market_timing_index`, `regime_adaptive_signal`, `strategy_score`, `breakout_detection`, `ema_cross_signal`, `momentum_filter`, `volatility_regime`, `economic_impact_score`, `contrarian_signal`, `drawdown_recovery_level`, `pivot_point_levels`, `volatility_regime_score`, `correlation_filter`, `advanced_breakout_detector`, `pullback_bounce_level`, `divergence_detector`, `momentum_divergence`, `spread_analysis`, `employment_cycle_indicator`, `gdp_growth_proxy`, `inflation_proxy_indicator`, `expected_value`, `gamma_levels`, `intelligent_strategy_synthesizer`, `signal_confluence`. Compile emits the same names. **All 941 PYNE-registered builtin names resolve** — see [`PARITY.md`](PARITY.md) for structural aliases and remaining edge semantics.
+**`ta.*`** — SMA/EMA/RMA/WMA/VWMA/HMA/ALMA/DEMA/TEMA/KAMA/SWMA, RSI, ATR, Supertrend, Keltner, BB/BBW, MACD, Stoch, CCI, WPR, DMI/ADX, SAR, MFI, CMO, TSI, COG, stdev/dev/variance, highest/lowest, crossover/crossunder, volume (OBV, PVT, AD, WAD, NVI/PVI, III, WVAD), pivots, barssince, valuewhen, percentiles, and the v3/v4 bare names. Also `uo`, `rci`, `dpo`, `kst`, `stochrsi`, `donchian`, `ichimoku`, `bb_pct`, `emv`, `fractal`, `atr_stop`, `zigzag`, the Python bar-mode detectors (`hammer`, `gap_detector`, `macd_signal`, `acceleration_factor`, `stoch_smooth`, `engulfing`, `inside_bar_pattern`, `double_top_bottom`, `voi`, `bid_ask_imbalance`, `rsi_oversold_overbought`, `rsi_divergence`, `cumulative_delta`, `volume_momentum`, `volume_profile_high` / `low`, `volume_thrust`), and the statistical / risk analytics waves: `sma_weighted`, `apo`, `atr_normalized`, `beta`, `r_squared`, `comovement`, `skewness`, `kurtosis`, `volume_weighted_momentum`, `parkinson`, `garman_klass`, `mean_reversion_score`, `market_condition`, `order_flow_imbalance`, `liquidity_score`, `fear_greed_index`, `crowd_sentiment`, `smart_money_flow`, `trend_confirmation_score`, `max_loss_level`, `profit_lock_level`, `position_sizing`, `kelly_criterion`, `risk_reward_ratio`, `risk_reward_asymmetry`, `probability_of_movement`, `trend_strength`, `breakeven_level`, `market_structure_pivot`, `position_sizing_score`, `trailing_exit_level`, `optimal_entry_zone`, `mean_reversion_entry`, `multi_timeframe_signal`, `market_timing_index`, `regime_adaptive_signal`, `strategy_score`, `breakout_detection`, `ema_cross_signal`, `momentum_filter`, `volatility_regime`, `economic_impact_score`, `contrarian_signal`, `drawdown_recovery_level`, `pivot_point_levels`, `volatility_regime_score`, `correlation_filter`, `advanced_breakout_detector`, `pullback_bounce_level`, `divergence_detector`, `momentum_divergence`, `spread_analysis`, `employment_cycle_indicator`, `gdp_growth_proxy`, `inflation_proxy_indicator`, `expected_value`, `gamma_levels`, `intelligent_strategy_synthesizer`, `signal_confluence`. Compile emits the same names. **All 942 PYNE-registered builtin names resolve** — see [`PARITY.md`](PARITY.md) for structural aliases and remaining edge semantics.
 
-**`math.*` / `str.*` / `color.*` / `input.*` / `log.*`** — the Python set, including `nz`, `iff`, `fixnan`, `timestamp`, `weekofyear`, `time_tradingday`.
+**`math.*` / `str.*` / `color.*` / `input.*` / `log.*`** — the Python set, including `nz`, `iff`, `fixnan`, `timestamp`, `weekofyear`, `dayofyear`, `time_tradingday`.
 
 **`array.*`** — new/from, get/set, push/pop/shift/unshift, slice/copy/concat, sort/search (binary + leftmost/rightmost), aggregates (avg/min/max/sum/median/mode/range/stdev/variance/covariance), percentiles, standardize, sort_indices.
 
@@ -345,7 +345,7 @@ Wired through one dispatcher (`src/runtime/interpret.ts`). Not a second engine.
 
 **Drawings / alerts** — `line` / `label` / `box` / `table` / `polyline` / `linefill` getters and setters, `*.all`, `*.copy`, `chart.point.*`; `alert` / `alertcondition` with Python frequency tokens (`alert.freq_*`). `plot.style_*` tokens. `timenow` is the dataset last-bar time on every bar.
 
-**`request.*`** — same-symbol `security` passthrough; foreign / HTF without a feed is `na`. `request.footprint` is Python's mock object (`footprint.*` / `volume_row.*`); `request.seed` seeds that mock.
+**`request.*`** — same-symbol `security` passthrough (current sample; HTF is not resampled); foreign symbols are `na`. `request.footprint` is Python's mock object (`footprint.*` / `volume_row.*`); `request.seed` seeds that mock.
 
 ---
 
@@ -360,8 +360,8 @@ const rt = new Runtime("AAPL", {
 });
 
 const result = rt.run(source, bars);
-// result.plots          last values, plot order
-// result.series         titled series (plot, strategy fields, …)
+// result.plots          first plot's full column (all bars)
+// result.series         all plots keyed by title (arrays over bars)
 // result.plot_data      { title: { data: [{ value, time? }] } }
 // result.events         strategy events
 // result.fills          fill tape
@@ -528,10 +528,10 @@ import {
 
 | Check                         | Result                                                |
 | ----------------------------- | ----------------------------------------------------- |
-| PYNE-registered builtin names | **941 / 941** resolve                                 |
-| Test suite                    | **1,468** tests · 1,322 pass · 146 skip · 0 fail      |
+| PYNE-registered builtin names | **942 / 942** resolve                                 |
+| Test suite                    | **1,471** tests · 1,324 pass · 147 skip · 0 fail      |
 | Typecheck                     | `tsc --noEmit` clean                                  |
-| Reference                     | **PYNE 0.6.32** local checkout                        |
+| Reference                     | **PYNE 0.7.6** local checkout                         |
 | TA dispatch                   | **165** methods · **11** tables · interpret = compile |
 
 Parity tests run against the local PYNE checkout (`$PYNESCRIPT_ROOT`, default `/home/jango/Git/pynescript`) by putting `$PYNESCRIPT_ROOT/src` on `PYTHONPATH`; they skip cleanly when PYNE is absent.

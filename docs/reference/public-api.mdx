@@ -1,0 +1,168 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Public API"
+description: "Every symbol exported from @hoox-sh/pyne-ts, grouped by module, with subpath exports and stability notes."
+---
+
+# Public API
+
+## Abstract
+
+This page is the exhaustive surface of `@hoox-sh/pyne-ts`. It is generated from `src/index.ts` and the `exports` map in `package.json` — when this page and the barrel disagree, the barrel wins. Versioned against **0.12.x**.
+
+## Entry points
+
+| Import                     | Bun                        | Node ≥ 20         | Browser (esm.sh)        |
+| -------------------------- | -------------------------- | ----------------- | ----------------------- |
+| `@hoox-sh/pyne-ts`         | `src/index.ts` (direct)    | `dist/index.js`   | `dist/browser.js`       |
+| `@hoox-sh/pyne-ts/parse`   | `src/ast/helper.ts`        | `dist/parse.js`   | `dist/parse.browser.js` |
+| `@hoox-sh/pyne-ts/runtime` | `src/runtime/interpret.ts` | `dist/runtime.js` | — (use main)            |
+
+Types ship in `dist/types/` and are wired through the `types` condition. The CLI bin `pyne-ts` maps to `src/cli.ts` (Bun-only).
+
+## Exports, by group
+
+### Parsing (`src/ast/helper.ts`)
+
+| Export                        | Signature / notes                                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `parse`                       | `(source: string, filename?: string, mode?: "exec" \| "eval") => AST` — throws `PinescriptSyntaxError` |
+| `unparse`                     | `(tree: AST) => string` — normalized source                                                            |
+| `dump`                        | `(node: AST, opts?: { annotate_fields?, include_attributes? }) => string`                              |
+| `tokenize`                    | `(source: string) => Token[]` — ANTLR tokens, `EOF` last                                               |
+| `PinescriptSyntaxError`       | `class … extends Error` with `lineno` / `col_offset`                                                   |
+| `ParseMode`                   | `"exec" \| "eval"` (type)                                                                              |
+| `AST`, `Script`, `Expression` | AST node types (type exports)                                                                          |
+
+### Runtime (`src/runtime/interpret.ts`)
+
+| Export                  | Notes                                                                                                                                                                                                 |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Runtime`               | `new Runtime(symbol?, options?)`; `.run(source, bars, extra?)`, `.stream(source)`, `.runProvider(source, provider, extra?)`, `.registerLibrarySource(ns, name, version, src)`, `.mode`, `.maxBars`, … |
+| `RuntimeStream`         | `on("bar" \| "error" \| "end")`, `push`, `updateLastBar`, `appendBars`, `close`, `barCount`                                                                                                           |
+| `RuntimeSession`        | Incremental session used by streams (advanced; prefer `RuntimeStream`)                                                                                                                                |
+| `interpret`             | `(source, ohlcv, options?) => RuntimeResult` — throws on error when `out.error` is set                                                                                                                |
+| `interpretTree`         | AST-first variant                                                                                                                                                                                     |
+| `resolveRealtimeWindow` | Pure realtime-window resolution shared by both paths                                                                                                                                                  |
+| Types                   | `RuntimeOptions`, `RuntimeResult`, `RuntimeFill`, `OHLCVBar`, `InputOverrides`, `LibrarySourceSpec`, `StrategyEvent`, `DrawingEvent`, `StreamEvent`                                                   |
+
+### Compile (`src/runtime/compile.ts` → `compile/*`)
+
+| Export                                                                           | Notes                                                                                                                               |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `compileScript`                                                                  | Compile source → runnable object (throws `CompileError` subclasses)                                                                 |
+| `transpile`                                                                      | Source → JS text, without executing                                                                                                 |
+| `compileEligible`                                                                | Dry-run eligibility check → `CompileEligibility`                                                                                    |
+| `compileToResult`                                                                | Compile + run → `RuntimeResult`                                                                                                     |
+| `runScript`                                                                      | Lower-level runner behind the above                                                                                                 |
+| `clearCompileCache` / `compileCacheStats`                                        | LRU cache of compiled scripts (max 128 entries, SHA-256 keyed)                                                                      |
+| `CompileError`, `CompileEmitError`, `CompileIneligibleError`, `CompileLoadError` | Typed failures                                                                                                                      |
+| Types                                                                            | `CompileBackend`, `RuntimeMode` (`"interpret" \| "compile" \| "auto"`), `CompileCacheStats`, `CompileEligibility`, `CompiledScript` |
+
+### Values and series
+
+| Export       | Notes                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| `NA`         | The `na` sentinel (`null`)                                                                 |
+| `PineSeries` | Columnar series; `new PineSeries({ maxSize })` for bounded growth                          |
+| `TaEngine`   | Incremental TA state container used internally; exported for hosts building custom tooling |
+
+### Collections
+
+| Export       | Notes                                                 |
+| ------------ | ----------------------------------------------------- |
+| `PineArray`  | Pine `array<T>` — typed, with `array.*` API mirror    |
+| `PineMap`    | Pine `map<K,V>`                                       |
+| `PineMatrix` | Pine `matrix<T>` — incl. `inv`, `pinv`, `kron`, eigen |
+
+### Drawings
+
+| Export        | Notes                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| `DrawingBook` | Host-side accumulator for `line` / `label` / `box` / `polyline` / `linefill` / `table` drawings |
+
+### Providers (`src/runtime/provider.ts`)
+
+| Export              | Notes                                                                        |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `MemoryProvider`    | In-memory bars                                                               |
+| `StaticMapProvider` | `symbol` / `symbol:timeframe` map                                            |
+| `JsonBarProvider`   | Generic HTTP/JSON adapter (inject `fetch`, `map`, `headers`, or `fetchBars`) |
+| `ProviderError`     | HTTP/parse failure with `.status?`                                           |
+| `mapJsonBars`       | Default JSON→`ProviderBar[]` mapper, exported for reuse                      |
+| Types               | `BarProvider`, `ProviderBar`, `JsonBarProviderOptions`                       |
+
+### Libraries (`src/runtime/library.ts`)
+
+| Export                                   | Notes                                                                                    |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `LibraryRegistry`                        | The resolution registry; `registerSource`, `register`, `lookup`, `clear`                 |
+| `LibraryModule`                          | Loaded module; `get`/`has`/`allExports`, kind tags (`fn`/`const`/`type`/`enum`/`method`) |
+| `createStubModule`                       | Soft stub for unresolvable imports                                                       |
+| `applyStubExport` / `STUB_KNOWN_EXPORTS` | Polyfills for known helpers (`index_2d_to_1d`, `index_1d_to_2d`)                         |
+
+### Time (`src/runtime/time.ts`)
+
+`timestamp`, `timestampFromComponents`, `parseTimestampString`, `weekOfYear`, `timeTradingDay`, `dayOfYear`, `utcPartsFromMs` — pure UTC helpers mirroring `time*` builtins. Types: `UtcParts`.
+
+### Logging
+
+`LogBook` (the `log.*` collector) and `RuntimeError` / `runtimeError`, types `LogLevel`, `LogRecord`.
+
+### Tickers
+
+`TickerId`, `tickerNew`, `tickerHeikinashi`, `tickerStandard`, `tickerRenko`, `tickerKagi`, `tickerLinebreak`, `tickerPointfigure`, `tickerModify` — synthetic-ticker model used by `ticker.*` builtins.
+
+### UDTs
+
+`UdtType`, `UdtInstance`, `EnumType`, `EnumMember` — user-defined type runtime.
+
+### Not exported (deliberately)
+
+Generated ANTLR parsers (`src/generated/`), `parser/`, `cli/` internals, `runtime/ta*.ts` internals, `runtime/strategy.ts` broker internals (read `RuntimeResult` instead). Subpath imports of those paths are unsupported and may break in any release.
+
+## Versioning and stability
+
+`@hoox-sh/pyne-ts` follows semver. The **stable** surface is everything listed above plus the CLI. Anything behind a `/dist/...` path not listed here, or anything imported from `src/` directly, is internal. Breaking changes ride majors; the 0.x line may still adjust edges — the [CHANGELOG](https://github.com/hoox-sh/pyne-ts/blob/main/CHANGELOG.md) is authoritative.
+
+## See also
+
+- [Runtime contract](/pyne-ts/docs/reference/runtime) — semantics, not just signatures
+- [JS compile](/pyne-ts/docs/reference/compile)
+- [Troubleshooting](/pyne-ts/docs/enduser/guides/troubleshooting)

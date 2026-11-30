@@ -1,0 +1,149 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Architecture"
+description: "The module map: front end, two backends (interpret / JS compile), the shared TA descriptor tables, and the dependency rules enforced by dependency-cruiser."
+---
+
+# Architecture
+
+## Abstract
+
+PyneTS is a layered pipeline — **parse → resolve → evaluate → emit** — with exactly two executors (interpret, JS compile) fed by one front end and one set of builtin descriptors. This page is the map. Read it before moving files or adding a builtin.
+
+## The one-paragraph version
+
+Source text goes through the ANTLR-generated lexer/parser (front end, `src/parser` + `src/generated`), becomes an ASDL tree (`src/ast`), and is evaluated per bar either by the tree-walking interpreter (`src/runtime/interpret.ts`) or by a JS function emitted by the compile backend (`src/runtime/compile/`). Both executors resolve every `ta.*` call through the same descriptor tables in `src/runtime/ta_specs.ts`, so a kernel cannot drift between modes without failing the wave test-suite. The broker (`src/runtime/strategy.ts`), collections (`array` / `map` / `matrix`), drawings, library registry, providers, and time/ticker/UDT helpers are plain TypeScript modules shared by both backends.
+
+```mermaid
+flowchart TB
+  subgraph FE["Front end"]
+    GEN["generated/ — ANTLR output (committed)"] --> PARSER["parser/ — LexerBase / ParserBase"]
+    PARSER --> AST["ast/ — nodes, builder, unparse, dump"]
+  end
+  subgraph RT["Runtime"]
+    INT["interpret.ts<br/>Runtime · RuntimeStream · RuntimeSession"]
+    CMP["compile/ — emit.ts · emit_call.ts<br/>engine.ts · runtime.ts"]
+    TA["ta.ts + ta_specs.ts<br/>incremental kernels + descriptors"]
+  end
+  subgraph SVC["Services"]
+      STG["strategy.ts broker"]
+      ARR["array.ts / map.ts / matrix.ts"]
+      DRW["drawings.ts"]
+      LIB["library.ts registry"]
+      PRV["provider.ts"]
+      REQ["request.ts"]
+  end
+  AST --> INT
+  AST --> CMP
+  INT --> TA
+  CMP --> TA
+  INT --> STG & ARR & DRW & LIB & REQ
+  CMP --> STG & ARR & DRW & LIB & REQ
+  PRV --> INT
+```
+
+## Module map
+
+| Path                       | Role                                                          | Deep-module notes                                                                                                                                |
+| -------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/index.ts`             | Public barrel                                                 | The **only** supported import surface; do not re-export internals                                                                                |
+| `src/ast/`                 | `parse` / `unparse` / `dump` / `tokenize`, ASDL nodes         | Entry: `helper.ts`; nodes stay ASDL-named (`kind`, `lineno`, …)                                                                                  |
+| `src/parser/`              | Lexer/parser base classes, error types                        | Indentation and line-join handling for Pine's grammar                                                                                            |
+| `src/generated/`           | ANTLR TypeScript output                                       | **Committed, never edited by hand.** Regenerate per [Grammar](/pyne-ts/docs/devops/grammar)                                                      |
+| `src/runtime/interpret.ts` | `Runtime`, `RuntimeStream`, `RuntimeSession`, `interpretTree` | The engine. ~7k lines — the gravitational center of the repo                                                                                     |
+| `src/runtime/ta.ts`        | `TaEngine` — incremental kernels                              | O(1) ring buffers; per-call-site state                                                                                                           |
+| `src/runtime/ta_specs.ts`  | Descriptor tables (11 tables, ~165 specs)                     | Single source of truth for **both** backends                                                                                                     |
+| `src/runtime/ta_names.ts`  | Name manifests (`TA_METHODS`, `EXTRA_TA_NAMES`)               | Reachability tests assert every name routes to a spec                                                                                            |
+| `src/runtime/strategy.ts`  | Broker: orders, fills, OCA, risk                              | Shared by interpret and compile                                                                                                                  |
+| `src/runtime/compile/`     | JS emit backend                                               | `engine.ts` (eligibility + orchestration), `emit.ts`/`emit_call.ts` (codegen), `runtime.ts` (heap helpers), `strategy.ts` (compiled broker glue) |
+| `src/runtime/provider.ts`  | `BarProvider` + 3 built-ins                                   | Host-side data seam                                                                                                                              |
+| `src/runtime/drawings.ts`  | Drawing book + limits/GC                                      | `polyline` caps, max counts                                                                                                                      |
+| `src/runtime/library.ts`   | In-process library registry + soft stubs                      | No filesystem access                                                                                                                             |
+| `src/runtime/request.ts`   | `request.*` resolution                                        | Same-symbol passthrough; everything else `na`                                                                                                    |
+| `src/cli.ts`, `src/cli/`   | CLI entry, Rich-style TTY rendering                           | Bun shebang; not importable from Node                                                                                                            |
+
+## Dependency rules — enforced, not aspirational
+
+`.dependency-cruiser.cjs` fails CI on violations:
+
+1. **Entry points only.** Outside a module you may import only its root files (`src/x.ts`, `src/x/x.ts` style entry points) — never `src/x/internal/thing.ts`.
+2. **Cross-module through entries.** A module may reach its own subfolders; other modules only via their entry points.
+3. **Tests import through entry points too.** `test/` sees the same surface consumers see — this is deliberate; it keeps the public surface honest.
+4. **No cycles.** `src/generated/` is exempted (ANTLR emits mutually recursive visitor interfaces); everywhere else cycles are errors.
+5. **Layering (recorded intent, not yet enforced):** `runtime → ast → (generated, parser)`.
+
+Run `bun run lint:boundaries` locally before pushing; CI runs it on every PR.
+
+## The two backends, one semantics
+
+| Concern       | interpret                    | compile                                         |
+| ------------- | ---------------------------- | ----------------------------------------------- |
+| Evaluator     | Tree-walking `interpretTree` | JS closure via `new Function`                   |
+| State         | `PineSeries`, `TaEngine`     | Same kernels, emitted calls                     |
+| Eligibility   | everything                   | `compileEligible` gate; falls back under `auto` |
+| TA dispatch   | `ta_specs.ts` descriptors    | same tables, same arg order                     |
+| Strategy      | `strategy.ts`                | `compile/strategy.ts` mirror                    |
+| Observability | full (`log.*`, exact errors) | reduced; errors rethrow as JS                   |
+
+If the two disagree, the **interpreter is correct** (it is closest to Python) — file against compile. If both disagree with Python, **Python is correct** — file against both.
+
+## Data flow through one bar
+
+```mermaid
+sequenceDiagram
+  participant H as Host
+  participant R as Runtime
+  participant T as TaEngine (per call-site)
+  participant S as strategy.ts
+  H->>R: run(source, bars)
+  loop per bar
+    R->>R: snapshot (var / containers / broker)
+    R->>T: kernels advance one sample
+    R->>S: orders from this bar → fills at NEXT bar open
+    R->>R: collect plots / events / drawings / logs
+  end
+  R-->>H: RuntimeResult
+```
+
+## See also
+
+- [Local development](/pyne-ts/docs/devops/local-development) · [Testing](/pyne-ts/docs/devops/testing)
+- [Parity](/pyne-ts/docs/reference/parity) — how interpreter/compile/Python are kept equal
+- [Grammar and codegen](/pyne-ts/docs/devops/grammar)
+- [Deep-module vocabulary](https://github.com/hoox-sh/pyne-ts/blob/main/GLOSSARY.md) — the repo's design vocabulary

@@ -1,0 +1,114 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Distribution"
+description: "Every install channel for @hoox-sh/pyne-ts — npm, CDN, GitHub Release binaries, .deb/.rpm, Docker — and how consumers verify them."
+---
+
+# Distribution
+
+## Abstract
+
+One source of truth (`main` at a `v*` tag), many channels. Every channel ships the same version and the same AGPL-3.0-or-later payload (`LICENSE`, `NOTICE`, source pointer). This page is the consumer-side view: where to get the bits and how to trust them.
+
+## Channels at a glance
+
+| Channel                   | Install                                               | Notes                                                        |
+| ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------ |
+| npm (library + CLI)       | `npm i @hoox-sh/pyne-ts` / `bun add @hoox-sh/pyne-ts` | ESM; CLI requires Bun at runtime                             |
+| Bun                       | `bun add @hoox-sh/pyne-ts`, `bunx pyne-ts`            | Uses `src/` directly — no build step                         |
+| esm.sh / unpkg / jsdelivr | `import "https://esm.sh/@hoox-sh/pyne-ts@<version>"`  | Serves npm tarball as-is; import `/parse` for parser-only    |
+| GitHub Release binaries   | `gh release download vX.Y.Z`                          | linux-x64/arm64, darwin-arm64, windows-x64; `.tar.gz`/`.zip` |
+| `.deb` / `.rpm`           | assets on the release                                 | `dpkg -i` / `rpm -i --nosignature` (unsigned)                |
+| Docker                    | `docker pull ghcr.io/hoox-sh/pyne-ts:X.Y.Z`           | Bun runtime, non-root, multi-arch                            |
+| Homebrew / Scoop / AUR    | **not yet** — drafts in `packaging/`                  | owner action required; see repo                              |
+| apt repository            | **no** — considered and declined (2026-11)            | use the `.deb`                                               |
+
+All channels are listed with copy-paste commands in the repo README ("Install → At a glance") and restated on the [Installation](/pyne-ts/docs/enduser/getting-started/installation) page.
+
+## What ships in each artifact
+
+| Artifact                | Contains                                                               | Excludes                                                         |
+| ----------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| npm tarball             | `src/`, `dist/` (via `prepack`), `LICENSE`, `NOTICE`, README/CHANGELOG | tests, docs assets, `src/generated` is included (it is imported) |
+| `dist/index.js`         | full library, browser-agnostic ESM                                     | `node:` builtins beyond minimal                                  |
+| `dist/browser.js`       | full library, `browser` condition                                      | node builtins — minified                                         |
+| `dist/parse.browser.js` | parser-only for strict CSP                                             | runtime, `new Function`                                          |
+| CLI binary              | single-file `bun build --compile` executable                           | —                                                                |
+| `.deb` / `.rpm`         | binary + docs (`/usr/share/doc/pyne-ts/`)                              | systemd units (none — it's a CLI)                                |
+| Docker image            | production deps + `src/` + license files                               | dev deps, tests, `.git`                                          |
+
+## Verifying what you downloaded
+
+**npm / CDN** — integrity is the registry's SRI; `npm audit signatures` verifies provenance for packages published with `--provenance`:
+
+```bash
+npm audit signatures @hoox-sh/pyne-ts
+```
+
+**GitHub Release assets** — checksums and keyless provenance:
+
+```bash
+sha256sum -c SHA256SUMS
+gh attestation verify pyne-ts-linux-x64.tar.gz --repo hoox-sh/pyne-ts
+```
+
+**Docker** — the `org.opencontainers.image.source` label names the exact tag; SBOM + provenance are attached to the manifest (buildx `provenance: true`).
+
+**AGPL source offer** — every binary archive carries `SOURCE.txt` naming the tag that built it. If you redistribute, keep `LICENSE` + `NOTICE` with it. This is a hard requirement, not a courtesy.
+
+## Version pinning guidance
+
+- **Production:** pin exact versions (`0.12.1`) and upgrade deliberately; the API is stable but the runtime tracks PYNE semantics, which can shift builtin behavior between PYNE releases.
+- **CI:** pin the CLI binary or Docker image by digest where supply-chain policy demands it.
+- **Lockfiles:** the repo uses Bun — do not regenerate with npm (`npm install` creates a forbidden `package-lock.json`).
+
+## What is deliberately not distributed
+
+| Channel                       | Status                    | Why                                                                                            |
+| ----------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------- |
+| apt repository                | declined                  | signing-key custody + repo upkeep outweigh `dpkg -i` convenience; revisit only on demand       |
+| Homebrew tap / Scoop / AUR    | drafted, blocked on owner | creating `hoox-sh/homebrew-tap` etc. is an owner decision; `packaging/README.md` has the steps |
+| Snap/Flatpak                  | not planned               | niche for a CLI library-runner                                                                 |
+| Windows MSI / signed binaries | not planned               | requires paid certificates; current binaries are unsigned (documented)                         |
+
+## See also
+
+- [Release runbook](/pyne-ts/docs/devops/release)
+- [Installation (end user)](/pyne-ts/docs/enduser/getting-started/installation)
+- [`packaging/` in the repo](https://github.com/hoox-sh/pyne-ts/tree/main/packaging)

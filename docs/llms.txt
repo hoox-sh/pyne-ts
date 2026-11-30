@@ -1,6 +1,6 @@
 # PyneTS — llms.txt
 # https://llmstxt.org/ — machine-readable project map for LLMs
-# Generated 2026-11-26
+# Generated 2026-11-30
 
 # PyneTS
 > TypeScript / Bun library for Pine Script — parse, unparse, interpret, JS-compile
@@ -18,17 +18,43 @@ PyneTS is the library-shaped port of PYNE: the same ANTLR grammar, the same ASDL
 - [PYNE docs](https://hoox.sh/pyne/docs): Language runtime (separate product)
 - [HOOX docs](https://hoox.sh/docs): Edge trade mesh
 
-## Docs
+## End User
 
-- [Overview](https://hoox.sh/pyne-ts/docs): What PyneTS is / is not, numbers, interface surface
-- [Install](https://hoox.sh/pyne-ts/docs/install): Bun / npm / esm.sh; Node vs Bun entries; CLI needs Bun
-- [CLI](https://hoox.sh/pyne-ts/docs/cli): check / format / run / dump / info; pipes stay JSON; exit codes
-- [Runtime](https://hoox.sh/pyne-ts/docs/runtime): run() contract, na semantics, streaming, realtime windows, providers
-- [Compile](https://hoox.sh/pyne-ts/docs/compile): JS bar-loop emit (mode compile|auto); not Numba; shared TA tables
-- [Parity](https://hoox.sh/pyne-ts/docs/parity): Python oracle workflow; snapshot PYNE 0.6.32 · 941/941 builtins
-- [Missing features](https://hoox.sh/pyne-ts/docs/missing-features): What still differs from Python; what closed in waves 11–14
+- [End User hub](https://hoox.sh/pyne-ts/docs/enduser): Track overview and reading order
+- [Installation](https://hoox.sh/pyne-ts/docs/enduser/getting-started/installation): Bun / npm / esm.sh; Node vs Bun entries; CLI needs Bun
+- [Quick start](https://hoox.sh/pyne-ts/docs/enduser/getting-started/quick-start): First evaluated script in five minutes
+- [Core concepts](https://hoox.sh/pyne-ts/docs/enduser/getting-started/concepts): Bars, series, na, lookback, call-site TA state
+- [Evaluating scripts](https://hoox.sh/pyne-ts/docs/enduser/guides/evaluating-scripts): Runtime.run end to end; inputs, broker, result anatomy
+- [Streaming and realtime](https://hoox.sh/pyne-ts/docs/enduser/guides/streaming): RuntimeStream, updateLastBar, realtime windows
+- [Providers](https://hoox.sh/pyne-ts/docs/enduser/guides/providers): MemoryProvider / StaticMapProvider / JsonBarProvider; request.security rules
+- [Strategies and the broker](https://hoox.sh/pyne-ts/docs/enduser/guides/strategies): Orders, fills, commission/slippage/pyramiding, OCA, risk rules
+- [Libraries](https://hoox.sh/pyne-ts/docs/enduser/guides/libraries): registerLibrarySource, import, soft stubs
+- [Parsing and the AST](https://hoox.sh/pyne-ts/docs/enduser/guides/parsing): parse / unparse / dump / tokenize
+- [CLI](https://hoox.sh/pyne-ts/docs/enduser/guides/cli): check / format / run / dump / info; pipes stay JSON; exit codes
+- [Troubleshooting](https://hoox.sh/pyne-ts/docs/enduser/guides/troubleshooting): symptom → cause → fix
+- [Glossary](https://hoox.sh/pyne-ts/docs/enduser/reference/glossary): Term-of-art definitions
+- [FAQ](https://hoox.sh/pyne-ts/docs/enduser/reference/faq): Scope, correctness, licensing, security
 
 ## Reference
+
+- [Runtime contract](https://hoox.sh/pyne-ts/docs/reference/runtime): run() contract, na semantics, streaming, realtime windows, providers
+- [JS compile](https://hoox.sh/pyne-ts/docs/reference/compile): JS bar-loop emit (mode compile|auto); not Numba; shared TA tables
+- [Public API](https://hoox.sh/pyne-ts/docs/reference/public-api): Every export from @hoox-sh/pyne-ts
+- [Parity](https://hoox.sh/pyne-ts/docs/reference/parity): Python oracle workflow; snapshot PYNE 0.7.6 · 942/942 builtins
+- [Missing features](https://hoox.sh/pyne-ts/docs/reference/missing-features): What still differs from Python; waves 11–14
+
+## DevOps
+
+- [DevOps hub](https://hoox.sh/pyne-ts/docs/devops): Track overview and invariants
+- [Local development](https://hoox.sh/pyne-ts/docs/devops/local-development): Clone, Bun, scripts, layout, gotchas
+- [Architecture](https://hoox.sh/pyne-ts/docs/devops/architecture): Module map, dependency-cruiser rules, interpret vs compile
+- [Testing](https://hoox.sh/pyne-ts/docs/devops/testing): Suite layout, parity harness, CI gates
+- [CI and workflows](https://hoox.sh/pyne-ts/docs/devops/ci-cd): ci / docker / publish / release workflows and secrets
+- [Grammar and codegen](https://hoox.sh/pyne-ts/docs/devops/grammar): Regenerating ANTLR output from PYNE .g4
+- [Release runbook](https://hoox.sh/pyne-ts/docs/devops/release): Tag → npm + binaries + Docker + .deb/.rpm; verification; rollback
+- [Distribution](https://hoox.sh/pyne-ts/docs/devops/distribution): Channels, checksum/attestation verification, AGPL obligations
+
+## Reference files
 
 - [PARITY.md](https://github.com/hoox-sh/pyne-ts/blob/main/PARITY.md): Live parity status (the docs quote it, never replace it)
 - [CHANGELOG.md](https://github.com/hoox-sh/pyne-ts/blob/main/CHANGELOG.md): Release history

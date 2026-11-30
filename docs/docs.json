@@ -16,7 +16,7 @@
     "metatags": {
       "og:site_name": "PyneTS Docs",
       "og:title": "PyneTS — TypeScript / Bun Pine Script library",
-      "og:description": "Parse, unparse, interpret, and JS-compile Pine Script in TypeScript. 941 of 941 PYNE-registered builtins resolve. Python pynescript remains the runtime source of truth.",
+      "og:description": "Parse, unparse, interpret, and JS-compile Pine Script in TypeScript. All PYNE-registered builtins resolve. Python pynescript remains the runtime source of truth.",
       "og:type": "website",
       "canonical": "https://hoox.sh/pyne-ts/docs",
       "robots": "index, follow"
@@ -35,15 +35,36 @@
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "End User",
         "groups": [
           {
+            "group": "End User",
+            "pages": ["index", "enduser/index"]
+          },
+          {
             "group": "Getting Started",
-            "pages": ["index", "install", "cli"]
+            "pages": [
+              "enduser/getting-started/installation",
+              "enduser/getting-started/quick-start",
+              "enduser/getting-started/concepts"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "enduser/guides/evaluating-scripts",
+              "enduser/guides/streaming",
+              "enduser/guides/providers",
+              "enduser/guides/strategies",
+              "enduser/guides/libraries",
+              "enduser/guides/parsing",
+              "enduser/guides/cli",
+              "enduser/guides/troubleshooting"
+            ]
           },
           {
             "group": "Reference",
-            "pages": ["runtime", "compile"]
+            "pages": ["enduser/reference/glossary", "enduser/reference/faq"]
           }
         ]
       },
@@ -52,10 +73,48 @@
         "groups": [
           {
             "group": "Reference",
-            "pages": ["parity", "missing-features"]
+            "pages": [
+              "reference/runtime",
+              "reference/compile",
+              "reference/public-api",
+              "reference/parity",
+              "reference/missing-features"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "DevOps",
+        "groups": [
+          {
+            "group": "DevOps",
+            "pages": [
+              "devops/index",
+              "devops/local-development",
+              "devops/architecture",
+              "devops/testing",
+              "devops/ci-cd",
+              "devops/grammar",
+              "devops/release",
+              "devops/distribution"
+            ]
           }
         ]
       }
     ]
-  }
+  },
+  "redirects": [
+    {
+      "source": "/install",
+      "destination": "/enduser/getting-started/installation"
+    },
+    { "source": "/cli", "destination": "/enduser/guides/cli" },
+    { "source": "/runtime", "destination": "/reference/runtime" },
+    { "source": "/compile", "destination": "/reference/compile" },
+    { "source": "/parity", "destination": "/reference/parity" },
+    {
+      "source": "/missing-features",
+      "destination": "/reference/missing-features"
+    }
+  ]
 }

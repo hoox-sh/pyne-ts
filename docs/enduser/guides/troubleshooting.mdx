@@ -1,0 +1,112 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Troubleshooting"
+description: "The errors users actually hit — parse failures, nulls everywhere, empty plots, compile fallbacks, stream gotchas — and the fastest fix for each."
+---
+
+# Troubleshooting
+
+## Abstract
+
+Most PyneTS failures fall into five buckets: **parse**, **runtime**, **empty output**, **compile fallback**, and **environment**. This page is the field guide. If a failure is not here, reduce to the smallest repro and compare against [Python PYNE](https://hoox.sh/pyne/docs) — Python is the oracle.
+
+## Parse errors (`error_kind: "parse"`)
+
+| Message shape | Cause | Fix |
+| ───────────────────────────────────────── | ─────────────────────────────────────── | --- |
+| `mismatched input ...` | typo, missing paren, stray token | run `bunx pyne-ts -- check file.pine` for a line:col |
+| error on line 1 col 0 | missing or malformed `//@version=5` | first line must be the version pragma |
+| valid-looking file fails | CRLF + unusual unicode, or BOM | save as UTF-8 without BOM; CRLF is fine |
+| `Unexpected token ;` after my edit | Pine has no statement terminators | remove the `;` |
+
+`parse()` throws `PinescriptSyntaxError` with `lineno` (1-based) and `col_offset` (0-based). `Runtime.run` catches it into the result envelope — it never throws to your caller.
+
+## Runtime errors (`error_kind: "runtime"`)
+
+| Symptom | Cause | Fix |
+| ─────────────────────────────────────────────────── | ───────────────────────────────────────── | --- |
+| `ohlcv length (N) exceeds maxBars (100000)` | too many bars | pass `maxBars` or slice your data |
+| Script stops early, `timed_out: true` | `timeout_seconds` reached (checked every 32 bars) | raise the budget or optimize the script |
+| Infinite loop guard tripped | `while` > `whileCap` or `for` > `forCap` | restructure the loop; the caps exist on purpose |
+| Index out of bounds on array/matrix | your indexing bug, not engine | bounds-check before `array.get` |
+| `strategy.entry` argument `na` | computed qty became `na` (e.g. `na` notional) | guard with `na()` / `nz()` |
+
+## Silent wrongness (no error at all)
+
+| Symptom | Usual cause | Fix |
+| ─────────────────────────────────── | ─────────────────────────────────────────────────────── | --- |
+| All values `null` | not enough warm-up bars, or `na` propagated | more history; `nz()` at edges |
+| Plot flat after N bars | `ta.*` state needs N bars | same — warm up |
+| Two identical `ta.ema` calls disagree| they can't — state is per call-site; check you really duplicated | compare AST with `dump()` |
+| `request.security` always `na` | foreign symbol (never served) | run on the HTF series; see [Providers](/pyne-ts/docs/enduser/guides/providers) |
+| Strategy shows no fills | orders placed on the last bar, or risk rules blocked | check `events`; check `strategy.risk.*` |
+| `out.series` empty | script never called `plot`/`plotshape`/etc. | inspect script; only plots produce series |
+| Plots one bar late vs TradingView | lookback semantics (`x[1]` = previous **confirmed** bar) | compare against Python, not TV |
+
+## Compile-mode surprises
+
+| Symptom | Cause | Fix |
+| ──────────────────────────────────────── | ───────────────────────────────────────── | --- |
+| `mode: "compile"` but `auto_backend: "interpret"` | `auto` fell back — see `compile_fallback_reason` | read the reason; usually an unsupported node or import |
+| `mode: "compile"` throws `CompileIneligibleError` directly | forced compile on unsupported script | use `auto` or fix the construct |
+| Numbers differ between modes | engine semantic drift | report with repro; `interpret` is the reference |
+
+See [JS compile](/pyne-ts/docs/reference/compile) for what is and isn't eligible.
+
+## Environment problems
+
+| Symptom | Cause | Fix |
+| ───────────────────────────────────────── | ────────────────────────────────── | --- |
+| `bunx pyne-ts` works, `npx pyne-ts` fails | CLI is Bun-only by design | use `bunx`, or the library import from Node |
+| `Cannot find module '@hoox-sh/pyne-ts'` | stale `node_modules` / wrong name | `bun install`; package is **scoped** `@hoox-sh/pyne-ts` |
+| Browser build `eval` blocked by CSP | `new Function` needs `unsafe-eval` (compile mode only) | use `mode: "interpret"` or parser-only entry |
+| Tests for a PYNE feature skip | PYNE not on `PYTHONPATH` | set `PYNESCRIPT_ROOT`; see [Testing](/pyne-ts/docs/devops/testing) |
+
+## When nothing here helps
+
+1. Reduce the script to the smallest failing example.
+2. Check [PARITY.md](https://github.com/hoox-sh/pyne-ts/blob/main/PARITY.md) — is this a known divergence?
+3. Compare against Python `pyne execute` / `Runtime.run` — the oracle.
+4. File at [github.com/hoox-sh/pyne-ts/issues](https://github.com/hoox-sh/pyne-ts/issues) with the repro and both outputs.
+
+## See also
+
+- [Core concepts](/pyne-ts/docs/enduser/getting-started/concepts)
+- [Runtime contract](/pyne-ts/docs/reference/runtime)
+- [CLI](/pyne-ts/docs/enduser/guides/cli) — `pyne-ts check` is the fastest parse probe

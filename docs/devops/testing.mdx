@@ -1,0 +1,118 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Testing"
+description: "How the suite is organised, how to run the PYNE parity harness, what CI enforces, and how to add a test that will not rot."
+---
+
+# Testing
+
+## Abstract
+
+PyneTS has no mocking framework and almost no test doubles. Tests are **behavioral**: run the engine on fixed bars and assert on `RuntimeResult`. The suite splits into self-contained unit tests (always run) and parity tests (skip cleanly without a local PYNE checkout).
+
+## Layout
+
+| Location                          | Contents                                                                                                                                                         |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test/*.test.ts`                  | ~120 files; one concern per file (`interpret_ta.test.ts`, `compile_strategy.test.ts`, …)                                                                         |
+| `test/helpers/bars.ts`            | Synthetic bar builders (`bars(n)`, ramps, seeds)                                                                                                                 |
+| `test/helpers/python_runtime.ts`  | The PYNE probe: locates `$PYNESCRIPT_ROOT` (default `/home/jango/Git/pynescript`), builds a `PYTHONPATH=<root>/src` wrapper, and answers "is Python importable?" |
+| `test/helpers/first_party.ts`     | First-party script corpus shared by parity tests                                                                                                                 |
+| `test/helpers/compile_helpers.ts` | JS-emit helpers for compile-side tests                                                                                                                           |
+
+## Running
+
+```bash
+bun test                              # everything
+bun test test/interpret_ma.test.ts    # one file
+bun test --test-name-pattern "ta.sma" # by name
+PYNESCRIPT_ROOT=/path/to/pynescript bun test   # force a different PYNE checkout
+bun test --coverage                   # coverage (CI uploads to Codecov)
+```
+
+Observed on a clean checkout without PYNE: **1,471 tests — 1,324 pass, 147 skip, 0 fail**. Skips are the parity tests, and skipping is success, not a red flag. To exercise them you need the PYNE checkout with its `.venv` (or any `python3` importing `pynescript.runtime`).
+
+## What CI enforces (`ci.yml`)
+
+1. `bun install --frozen-lockfile`
+2. `bun run typecheck` (`tsc --noEmit`)
+3. `bun run lint:boundaries` (dependency-cruiser layering)
+4. `bun test --coverage` → lcov → Codecov (`codecov.yml`)
+5. `bun run build` → Node bundle **smoke test** (`parse` + `run` in plain `node`)
+6. `npm pack --dry-run`
+
+Any of the six failing blocks the merge. There is no "flaky test" label — a red test on `main` is a broken build.
+
+## Writing a test that lasts
+
+**Do**
+
+- Build bars with helpers; keep fixtures tiny (3–50 bars) and explicit.
+- Assert on **values** (`out.series["x"]`, `out.fills`), not on internals.
+- For a new builtin: one interpret test **and** one compile test; one parity test with the Python probe already wired in.
+- Name the file after the area: `test/interpret_<area>.test.ts` / `compile_<area>.test.ts`.
+
+**Don't**
+
+- Don't assert on error message prose where `error_kind` discriminates.
+- Don't reach into `src/runtime/*` internals from tests (boundaries lint forbids it anyway).
+- Don't import `test/helpers/*` from `src/` (same rule, other direction).
+- Don't skip with a bare `test.skip` without a linked issue or an upstream-PYNE reason.
+
+## Parity harness in detail
+
+`test/helpers/python_runtime.ts` wraps `python3` (or `$PYNESCRIPT_ROOT/.venv/bin/python`) with `PYTHONPATH=<root>/src`, then probes `from pynescript.runtime import Runtime`. If the import fails, `pythonAvailable()` is false and parity tests register as skips. The wrapper exists because Bun snapshots env for children — mutating `process.env` in-process would not help.
+
+When you fix a builtin:
+
+1. Reproduce against Python **first** (`pyne execute` / a `Runtime.run` snippet).
+2. Port to `src/runtime/ta.ts` (+ `ta_specs.ts` descriptor if applicable).
+3. Add `test/interpret_<thing>.test.ts` with a Python-oracle assertion behind `pythonAvailable()`.
+4. If it was a compile-side gap, mirror in `test/compile_*.test.ts`.
+5. Update `PARITY.md` — that file, not these docs, is the parity authority.
+
+## Coverage culture
+
+Codecov tracks `lcov` from `bun test --coverage`. There is no hard threshold gate today; the bar is **behavioral**: every builtin in `PARITY.md` has at least one behavioral test, and every release re-runs the full matrix. If you are closing a gap, add the test before you close the checkbox.
+
+## See also
+
+- [CI and workflows](/pyne-ts/docs/devops/ci-cd)
+- [Parity](/pyne-ts/docs/reference/parity) — the Python-oracle workflow in full
+- [Local development](/pyne-ts/docs/devops/local-development)

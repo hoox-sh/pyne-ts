@@ -1,0 +1,76 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Glossary"
+description: "PyneTS and Pine execution terms, one line each — the shared vocabulary for issues, chat, and code."
+---
+
+# Glossary
+
+Terms are one line each. Repo/process terms live in the repository [`GLOSSARY.md`](https://github.com/hoox-sh/pyne-ts/blob/main/GLOSSARY.md); language terms below are user-facing.
+
+| Term                             | Meaning                                                                                                                                                               |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **ASDL**                         | The algebraic data-definition language PYNE uses to describe the AST. Field names (`lineno`, `col_offset`, `kind`) come from it and are kept verbatim in the TS port. |
+| **AST / tree**                   | The parsed script. `parse()` returns it; `dump()` prints it; the runtime walks it.                                                                                    |
+| **Bar**                          | One OHLCV observation. The atomic unit of evaluation; the runtime has no other clock.                                                                                 |
+| **Call site**                    | A specific AST node where a function is called. `ta.*` state hangs off call sites, not arguments.                                                                     |
+| **Compile mode**                 | `mode: "compile"` — the script is emitted as a JS bar-loop (`new Function`). See [JS compile](/pyne-ts/docs/reference/compile).                                       |
+| **Eval / interpret mode**        | The default. AST walk per bar. Slowest, most diagnostics.                                                                                                             |
+| **`na`**                         | The absence of a value. Serialized as `null`. `na == na` → `true`; every other comparison → `false`. Non-finite numbers become `na`.                                  |
+| **Forming bar**                  | The last, not-yet-confirmed bar in a realtime feed. Re-evaluated on each tick.                                                                                        |
+| **interpreter / auto / compile** | The three `mode` values. `auto` tries compile, falls back to interpret, and reports via `compile_fallback_reason`.                                                    |
+| **Library**                      | A Pine `library()` module consumed via `import ns/name/version`; see [Libraries](/pyne-ts/docs/enduser/guides/libraries).                                             |
+| **Lookback**                     | `series[n]` — `n` bars back. Out of range or negative → `na`.                                                                                                         |
+| **OCA**                          | One-cancels-all order group (`strategy.oca_*`).                                                                                                                       |
+| **Plot**                         | A named series produced for charting (`plot`, `plotshape`, …). Surfaces in `result.series` / `result.plots` / `result.plot_data`.                                     |
+| **Provider**                     | An object with `fetch({ symbol, timeframe?, limit? })` returning bars. The only sanctioned way data reaches the engine.                                               |
+| **Realtime window**              | Trailing bars visited repeatedly as unconfirmed ticks (`realtimeBars` / `realtimeFromBar` / `realtimeTicks`).                                                         |
+| **RuntimeResult**                | The value `Runtime.run` returns: plots, series, events, fills, drawings, logs, error envelope.                                                                        |
+| **RuntimeStream**                | Push-driven wrapper: `push` / `updateLastBar` / `appendBars` / `close`, events `bar` / `error` / `end`.                                                               |
+| **Series**                       | A value known per-bar. Scalars are series of length 1 per bar; `ta.*` produce series.                                                                                 |
+| **Soft stub**                    | Placeholder module bound when a library import cannot be resolved; unknown exports return `na` instead of throwing.                                                   |
+| **Tuple / multiple returns**     | `[a, b] = ta.macd(...)` destructuring; carried as tagged tuples internally.                                                                                           |
+| **UDT**                          | User-defined type (`type Foo ...`); structural, carried as class instances at runtime.                                                                                |
+| **`var` / `varip`**              | Persistent across bars / re-initialized each realtime tick.                                                                                                           |
+| **Warm-up**                      | The leading bars where a `ta.*` kernel has not enough history and yields `na`.                                                                                        |
+
+## See also
+
+- [Core concepts](/pyne-ts/docs/enduser/getting-started/concepts) — the long-form version of the mental model
+- [PYNE glossary](https://hoox.sh/pyne/docs) — Python-side terms

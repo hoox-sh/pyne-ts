@@ -1,0 +1,173 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Providers"
+description: "Feed bars into Runtime without hard-coding arrays: MemoryProvider, StaticMapProvider, JsonBarProvider, runProvider, and request.security semantics."
+---
+
+# Providers
+
+## Abstract
+
+PyneTS never fetches market data behind your back. Providers are the explicit seam: implement `BarProvider` (one async `fetch` method) and PyneTS will pull bars from it. Three providers ship in the box; anything else is ten lines of your own.
+
+## Conceptual model
+
+```mermaid
+flowchart LR
+  subgraph you["Your code"]
+    SRC["MemoryProvider<br/>StaticMapProvider<br/>JsonBarProvider"]
+    CUSTOM["Your BarProvider"]
+  end
+  SRC --> RP["runProvider(source, provider, { limit })"]
+  CUSTOM --> RP
+  RP --> RT["Runtime.run"]
+  RT --> OUT["RuntimeResult"]
+```
+
+The contract, exactly:
+
+```ts
+interface BarProvider {
+  fetch(opts: {
+    symbol: string;
+    timeframe?: string | null;
+    limit?: number;
+  }): Promise<ProviderBar[]>; // { open?, high?, low?, close?, volume?, time? }
+}
+```
+
+Bars come back **oldest → newest**. Missing numeric fields are `na` inside the engine — providers must not fabricate `0` for gaps.
+
+## The built-ins
+
+### `MemoryProvider` — in-memory bars (tests, fixtures)
+
+```ts
+import { MemoryProvider, Runtime } from "@hoox-sh/pyne-ts";
+
+const provider = new MemoryProvider(bars); // your ProviderBar[]
+const out = await new Runtime("AAPL").runProvider(src, provider, {
+  limit: 500,
+});
+```
+
+`limit` returns the **last** N bars (`slice(-n)`); omit it for everything.
+
+### `StaticMapProvider` — multi-symbol fixtures
+
+```ts
+const provider = new StaticMapProvider({
+  AAPL: aaplBars,
+  "AAPL:60": aaplHourly, // symbol:timeframe key wins when a timeframe is set
+  MSFT: msftBars,
+});
+```
+
+Lookup order: `symbol:timeframe` → `symbol` → `[]`. Empty result is not an error — the script sees an empty run (`count: 0`).
+
+### `JsonBarProvider` — generic HTTP/JSON adapter
+
+```ts
+import { JsonBarProvider } from "@hoox-sh/pyne-ts";
+
+const provider = new JsonBarProvider({
+  url: ({ symbol, timeframe, limit }) =>
+    `https://your.host/ohlcv?symbol=${encodeURIComponent(symbol)}&tf=${timeframe ?? ""}&n=${limit ?? 500}`,
+  fetch: globalThis.fetch, // inject your own (tests, proxies, auth)
+  headers: { authorization: `Bearer ${token}` },
+  // map: (json) => ProviderBar[]   // override when the payload shape is not the default
+});
+```
+
+Default mapping (`mapJsonBars`) accepts the common shapes (array of bars, or `{ data: [...] }` / `{ results: [...] }` wrappers) and maps `t/o/h/l/c/v`-style or verbose keys. Non-OK HTTP status or invalid JSON throws `ProviderError` (with `.status` when available) — catch it at the call site. Empty or unrecognized payloads map to `[]`, not to an exception.
+
+No vendor URLs are baked in. You own the endpoint, auth, and rate limits.
+
+## Custom providers
+
+Anything with `fetch` works — websockets snapshot buffers, CSV files, your database:
+
+```ts
+const csvProvider: BarProvider = {
+  async fetch({ symbol, limit }) {
+    const rows = await readCsv(`data/${symbol}.csv`); // your code
+    const bars = rows.map((r) => ({
+      time: +r.ts,
+      open: +r.o,
+      high: +r.h,
+      low: +r.l,
+      close: +r.c,
+      volume: +r.v,
+    }));
+    return limit ? bars.slice(-limit) : bars;
+  },
+};
+const out = await new Runtime("AAPL").runProvider(src, csvProvider, {
+  limit: 2000,
+});
+```
+
+`runProvider` is just `provider.fetch` + `Runtime.run` — errors from `fetch` propagate to the caller (unlike script errors, which are captured in `out.error`).
+
+## `request.security` and foreign data
+
+Pine's `request.security("SYM", "60", expr)` is resolved by the runtime, not by your providers. The rules, mirroring Python:
+
+- **Same symbol, same-or-empty timeframe** → the current bar's value.
+- **Same symbol, HTF timeframe** → the current bar's value is passed through; forward-filling of completed higher-timeframe bars is the host's job (run the script on the HTF series, or resample your bars before `run`).
+- **Foreign symbol** → always `na`. PyneTS has no foreign-feed registration API; the chart's series is never reused under another ticker.
+
+So the practical pattern for multi-timeframe work is: aggregate bars yourself, run the script at the timeframe you need, and read the passthrough semantics in [Runtime contract](/pyne-ts/docs/reference/runtime). `request.security` returning `na` is never an error and never blocks the run — it is a designed dead end. `request.footprint` is Python's mock footprint object, same as PYNE.
+
+## Failure modes
+
+| Symptom | Cause | Fix |
+| ──────────────────────────────────────── | ─────────────────────────────────────── | --- |
+| `ProviderError: HTTP 401` | Missing/expired credentials | inject `headers` or wrap `fetch` |
+| `runProvider` returns `count: 0` | Symbol/timeframe key miss in the map | check `symbol:timeframe` keys; empty ≠ error |
+| `request.security(...)` all `null` | Foreign symbol, or unknown timeframe | expected; run on the HTF series or pass `timeframe` to `Runtime` |
+| Bars in wrong order | Provider returned newest-first | sort ascending before returning |
+| Live data mid-bar | Provider returns partial bars | pass through `RuntimeStream` instead; see [Streaming](/pyne-ts/docs/enduser/guides/streaming) |
+
+## See also
+
+- [Evaluating scripts](/pyne-ts/docs/enduser/guides/evaluating-scripts)
+- [Streaming and realtime](/pyne-ts/docs/enduser/guides/streaming)
+- [Public API](/pyne-ts/docs/reference/public-api) — `BarProvider`, `JsonBarProviderOptions` types
+- [Runtime contract](/pyne-ts/docs/reference/runtime) — provider behavior inside `Runtime.run`

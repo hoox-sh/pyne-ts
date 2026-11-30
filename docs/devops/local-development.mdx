@@ -1,0 +1,137 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Local development"
+description: "Clone, install, build, test, and the scripts you will actually use — plus the sharp edges (Bun-only, generated code, Bun-vs-Node)."
+---
+
+# Local development
+
+## Abstract
+
+Everything you need to go from `git clone` to green CI locally. The short version: install [Bun ≥ 1.2](https://bun.sh), `bun install`, `bun test && bun run typecheck`. The rest of this page is the detail.
+
+## Prerequisites
+
+| Tool          | Version                 | Why                                                         |
+| ------------- | ----------------------- | ----------------------------------------------------------- |
+| Bun           | ≥ 1.2 (CI pins `1.4.4`) | package manager, test runner, bundler, CLI runtime          |
+| Node          | ≥ 20                    | only to smoke `dist/` output (`node --input-type=module …`) |
+| Java          | any recent JRE          | **only** for `bun run generate` (ANTLR)                     |
+| PYNE checkout | optional                | parity tests; see [Testing](/pyne-ts/docs/devops/testing)   |
+
+No native dependencies. `node_modules` is the only install artifact.
+
+## Bootstrap
+
+```bash
+git clone https://github.com/hoox-sh/pyne-ts.git
+cd pyne-ts
+bun install
+bun test          # 1471 tests; parity tests skip without PYNE
+bun run typecheck # tsc --noEmit
+bun run lint:boundaries   # dependency-cruiser layering rules
+bun run build     # Node + browser ESM into dist/ (gitignored)
+```
+
+Inside the PYNE monorepo it lives at `pyne-ts/` as a git submodule:
+
+```bash
+git clone --recurse-submodules https://github.com/hoox-sh/pyne.git
+cd pyne/pyne-ts
+```
+
+## Everyday scripts
+
+| Command                                 | What it does                                                 |
+| --------------------------------------- | ------------------------------------------------------------ |
+| `bun test`                              | full suite (bun's runner)                                    |
+| `bun test test/compile_time.test.ts`    | one file                                                     |
+| `bun test --test-name-pattern "parity"` | name filter                                                  |
+| `bun run typecheck`                     | `tsc --noEmit` (`src/generated` excluded)                    |
+| `bun run lint:boundaries`               | dependency-cruiser layering check                            |
+| `bun run check`                         | `bun check` + boundaries                                     |
+| `bun run build`                         | `scripts/build.ts` → `dist/{index,browser,parse}.js` + types |
+| `bun run pack:check`                    | build + `npm pack --dry-run`                                 |
+| `bun run pyne-ts -- info`               | run the CLI from source                                      |
+| `bun run generate`                      | regenerate ANTLR output (needs PYNE + Java)                  |
+| `./scripts/verify.sh`                   | pre-commit/pre-push gate: format + typecheck + okf + tests   |
+
+`scripts/install-hooks.sh` installs the git hooks that call `verify.sh`. `OK`/`OO_SKIP` env vars documented at the top of `scripts/verify.sh`.
+
+## Repository layout
+
+```
+src/
+  index.ts            public barrel — the only supported import surface
+  cli.ts + cli/       pyne-ts CLI (Bun; Rich-style panels)
+  ast/                AST nodes, parse/unparse/dump helpers
+  parser/             Lexer/Parser base classes, error types
+  generated/          ANTLR output — DO NOT EDIT, regen via bun run generate
+  runtime/            interpret.ts (the engine), ta.ts, ta_specs.ts,
+                      strategy.ts, provider.ts, library.ts, drawings.ts, …
+  runtime/compile/    JS-emit backend (emit.ts, emit_call.ts, engine.ts, …)
+test/                 bun test files; helpers/ for the parity harness
+scripts/              build.ts, generate-antlr.ts, verify.sh
+docs/                 this documentation
+.github/workflows/    ci.yml, docker.yml, publish.yml, release.yml
+```
+
+Deep dive: [Architecture](/pyne-ts/docs/devops/architecture).
+
+## Gotchas
+
+- **`bun run` vs `npx`.** The CLI is `#!/usr/bin/env bun` TypeScript. `npx pyne-ts` on a Node-only host fails by design; use `bunx`.
+- **Lockfile.** Only `bun.lock` is allowed. CI uses `bun install --frozen-lockfile`; if you add a dep with npm by accident, delete `node_modules` and reinstall with Bun.
+- **Generated code.** If `git status` shows `src/generated/*` after you edited something unrelated, something ran the generator against a different PYNE checkout — investigate before committing ([Grammar and codegen](/pyne-ts/docs/devops/grammar)).
+- **`dist/` is gitignored.** `prepack` builds it; a clean checkout has no `dist/` — use Bun for development, not Node.
+- **Parity tests need `PYNESCRIPT_ROOT`** (or a sibling `../pynescript`) or they skip. Skips are not failures, but they are also not coverage.
+
+## Definition of done for a local change
+
+1. `bun test` green (or only the expected parity skips).
+2. `bun run typecheck` clean.
+3. `bun run lint:boundaries` clean.
+4. Docs updated if behaviour/exports changed — this site is generated from `docs/`.
+5. `PARITY.md` updated if a builtin changed (see [Parity](/pyne-ts/docs/reference/parity)).
+
+## See also
+
+- [Testing](/pyne-ts/docs/devops/testing)
+- [Architecture](/pyne-ts/docs/devops/architecture)
+- [CI and workflows](/pyne-ts/docs/devops/ci-cd)

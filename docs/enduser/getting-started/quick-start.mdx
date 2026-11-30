@@ -1,0 +1,147 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Quick start"
+description: "From zero to an evaluated Pine Script in five minutes — CLI smoke test, library usage, your first plot, and where to go next."
+---
+
+# Quick start
+
+## Abstract
+
+Two paths, same destination: evaluate a Pine Script and see a result. The **CLI path** proves your install in under a minute with synthetic bars. The **library path** evaluates your own bars from TypeScript. Both go through the same `Runtime.run` contract described in [Evaluating scripts](/pyne-ts/docs/enduser/guides/evaluating-scripts).
+
+## Conceptual model
+
+```mermaid
+flowchart LR
+  A["script.pine"] --> B{"path"}
+  B -->|CLI| C["pyne-ts run"]
+  B -->|library| D["Runtime.run(source, bars)"]
+  C --> E["stdout: plots / JSON / exit code"]
+  D --> F["RuntimeResult: plots · series · events"]
+```
+
+## Path A — the CLI in under a minute
+
+Install once (Bun required for the CLI):
+
+```bash
+bun add -g @hoox-sh/pyne-ts    # or: bunx @hoox-sh/pyne-ts
+```
+
+Write a script:
+
+```bash
+cat > sma.pine <<'PINE'
+//@version=5
+indicator("sma", overlay=true)
+plot(ta.sma(close, 3))
+PINE
+```
+
+Check, then run it on 20 synthetic bars (`close = 100 + i`):
+
+```bash
+bunx pyne-ts -- check sma.pine
+# ok
+
+bunx pyne-ts -- run sma.pine --bars 6
+```
+
+On a TTY you get a sparkline panel per plot; piped or with `--json` you get a machine-readable envelope:
+
+```bash
+bunx pyne-ts -- run sma.pine --bars 6 --json
+```
+
+Exit codes are CI-friendly: `0` ok, `1` syntax/runtime error, `2` usage error. See the [CLI reference](/pyne-ts/docs/enduser/guides/cli) for flags (`--mode compile`, `--commission`, `--pyramiding`, `--rich`, …).
+
+## Path B — the library
+
+```bash
+bun add @hoox-sh/pyne-ts
+```
+
+```ts
+import { Runtime } from "@hoox-sh/pyne-ts";
+
+const source = `//@version=5
+indicator("sma", overlay=true)
+plot(ta.sma(close, 3), title="sma")
+`;
+
+const bars = [1, 2, 3, 4, 5, 6].map((close, i) => ({
+  close,
+  time: 1700000000000 + i * 86_400_000,
+}));
+
+const out = new Runtime("DEMO").run(source, bars);
+if (out.error) throw new Error(out.error);
+
+console.log(out.plots); // first plot's full column: [null, null, 2, 3, 4, 5]
+console.log(out.series["sma"]); // every plot, keyed by title
+console.log(out.series["sma"].at(-1)); // last value: 5
+console.log(out.count); // 6 — bars consumed
+```
+
+From Node 20+ use the same import after `npm install @hoox-sh/pyne-ts`; the package ships a prebuilt ESM bundle. See [Installation](/pyne-ts/docs/enduser/getting-started/installation) for browser/CDN and the Bun-vs-Node split.
+
+## Read the result like a pro
+
+`Runtime.run` never throws for script failures — it returns an envelope. Check `error` first, then read:
+
+| Field        | Type                               | Meaning                                                         |
+| ------------ | ---------------------------------- | --------------------------------------------------------------- |
+| `plots`      | `(number \| null)[]`               | The first plot's full column (use `series[title]` for the rest) |
+| `series`     | `Record<string, (number\|null)[]>` | Full per-bar history keyed by plot title                        |
+| `plot_data`  | `{ data: [{ value, time? }] }[]`   | The same series in the charting-host shape                      |
+| `events`     | `StrategyEvent[]`                  | Strategy entries/exits/cancels, if any                          |
+| `fills`      | `RuntimeFill[]`                    | Broker fill tape                                                |
+| `strategy`   | `StrategySummary`                  | Book scalars (net profit, drawdown, …)                          |
+| `logs`       | `LogRecord[]`                      | `log.info` / `warn` / `error` output                            |
+| `error_kind` | `"parse" \| "runtime" \| …`        | Set only when `error` is set                                    |
+
+Full field list: [Runtime contract](/pyne-ts/docs/reference/runtime).
+
+## Next steps
+
+- [Core concepts](/pyne-ts/docs/enduser/getting-started/concepts) — what `na`, lookback, and call-sites mean.
+- [Evaluating scripts](/pyne-ts/docs/enduser/guides/evaluating-scripts) — inputs, timeframe, error handling, `mode: "compile"`.
+- [Strategy walkthrough](/pyne-ts/docs/enduser/guides/strategies) — commission, pyramiding, OCA, fills.
+- [Troubleshooting](/pyne-ts/docs/enduser/guides/troubleshooting) — the dozen errors everyone hits first.

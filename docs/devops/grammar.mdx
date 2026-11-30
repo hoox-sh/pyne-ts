@@ -1,0 +1,106 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Grammar and codegen"
+description: "How src/generated/ is produced from the PYNE .g4 files, when you must regenerate, and what never to hand-edit."
+---
+
+# Grammar and codegen
+
+## Abstract
+
+The lexer/parser in `src/generated/` is **machine-generated from PYNE's ANTLR grammar**. It is committed so that `bun test` needs no Java and no PYNE checkout. This page is the contract for regenerating it — and for knowing when you must.
+
+## The rule
+
+> The `.g4` files live **only** in the PYNE repo (`src/pynescript/ast/grammar/antlr4/resource/PinescriptLexer.g4` / `PinescriptParser.g4`). Never copy them here, never edit generated files, and never patch generated code locally. Fix the grammar upstream, then regenerate.
+
+## Conceptual model
+
+```mermaid
+flowchart LR
+  PYNE["PYNE checkout<br/>PinescriptLexer.g4<br/>PinescriptParser.g4"] -->|antlr4 TypeScript target| GEN["src/generated/<br/>PinescriptLexer.ts<br/>PinescriptParser.ts<br/>visitor (abstract)"]
+  GEN --> BASE["parser/LexerBase.ts<br/>parser/ParserBase.ts<br/>(handwritten glue)"]
+  BASE --> BLD["ast/builder.ts<br/>CST → ASDL"]
+```
+
+`bun run generate` performs: download ANTLR 4.13.2 (cached in `.tools/`) → run the TypeScript target with `-visitor -no-listener -Xexact-output-dir` → copy the handwritten `src/parser/LexerBase.ts` / `ParserBase.ts` into `src/generated/` as `Pinescript*Base.ts` → rewrite `.js` import specifiers to `.ts` → leave the tree on disk.
+
+## Running it
+
+```bash
+# Sibling checkouts (default search)
+bun run generate
+
+# Explicit roots
+PYNESCRIPT_ROOT=/path/to/pyne bun run generate
+PYNE_TS_GRAMMAR=/path/to/grammar-dir bun run generate   # dir with both .g4
+
+# Deprecated alias — still works, prints a warning
+PYNETS_GRAMMAR=/path/to/grammar-dir bun run generate
+```
+
+Resolution order: `PYNE_TS_GRAMMAR` → `PYNESCRIPT_ROOT` (appends `src/pynescript/ast/grammar/antlr4/resource`) → parent checkout (`../` as the pyne superproject with `pyne-ts/` inside) → sibling `../pynescript` or `../pyne`. Java must be on `PATH` (`java -version` is probed up front). Output goes to `src/generated/` with `-Xexact-output-dir`.
+
+## When to regenerate
+
+| Situation                                              | Action                                                                                            |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| PYNE bumps the grammar (new syntax/keywords)           | bump, regenerate, commit the diff here, fix any builder/runtime fallout                           |
+| `src/generated/` locally dirty but you didn't touch it | you ran generate against a different PYNE — restore or reconcile before committing                |
+| CI fails with parser mismatch after a dependency bump  | ANTLR runtime and grammar version skew — check `antlr4` version in `package.json` matches the jar |
+| Nothing about the grammar changed                      | do **not** regenerate — churn invalidates blame and review                                        |
+
+## What the generator edits
+
+Everything under `src/generated/` — currently `PinescriptLexer.ts`, `PinescriptParser.ts`, `PinescriptParserVisitor.ts`, `PinescriptParserBaseListener*`-style artifacts if enabled. The handwritten bases carry the indentation/line-join logic (`src/parser/LexerBase.ts`, `src/parser/ParserBase.ts`); the generator copies them into `src/generated/` so the emitted code resolves. Do not edit the generated copies — edit the originals in `src/parser/` and re-run.
+
+## Failure modes
+
+| Symptom                           | Cause                                        | Fix                                                                                      |
+| --------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `missing PinescriptLexer.g4 …`    | no PYNE checkout discoverable                | set `PYNE_TS_GRAMMAR` or `PYNESCRIPT_ROOT`                                               |
+| `java is required to regenerate`  | JRE missing                                  | install any modern JRE; CI does not need it (generated code is committed)                |
+| Generated diff touches every file | different ANTLR/PYNE version than last regen | regenerate on the team-agreed PYNE tag; see `PARITY.md` for the current verified version |
+| Hand-edit "fixes" a parse bug     | lost on next regen                           | fix the grammar in PYNE, open a PR there, then regenerate                                |
+
+## See also
+
+- [Local development](/pyne-ts/docs/devops/local-development)
+- [Architecture](/pyne-ts/docs/devops/architecture)
+- [Parity](/pyne-ts/docs/reference/parity) — grammar version is part of the parity contract

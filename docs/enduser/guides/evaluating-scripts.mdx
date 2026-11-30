@@ -1,0 +1,166 @@
+# Copyright (c) 2024-2026 HOOX · PyneTS · hoox-sh (jango_blockchained)
+
+#
+
+# This file is part of pyne-ts.
+
+#
+
+# pyne-ts is free software: you can redistribute it and/or modify
+
+# it under the terms of the GNU Affero General Public License as published by
+
+# the Free Software Foundation, either version 3 of the License, or
+
+# (at your option) any later version.
+
+#
+
+# pyne-ts is distributed in the hope that it will be useful,
+
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+
+# GNU Affero General Public License for more details.
+
+#
+
+# You should have received a copy of the GNU Affero General Public License
+
+# along with pyne-ts. If not, see <https://www.gnu.org/licenses/>.
+
+#
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+
+title: "Evaluating scripts"
+description: "Runtime.run end to end: inputs, broker settings, timeframe, result anatomy, error envelopes, and the knobs that change evaluation."
+---
+
+# Evaluating scripts
+
+## Abstract
+
+`Runtime.run(source, bars, extra?)` is the whole evaluation API: hand it Pine source and OHLCV bars, get back a `RuntimeResult`. No callbacks, no streams (that's [`RuntimeStream`](/pyne-ts/docs/enduser/guides/streaming)), no I/O — you supply the data, you read the result. This guide is the task-oriented companion to the [Runtime contract](/pyne-ts/docs/reference/runtime).
+
+## Conceptual model
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant R as Runtime
+  participant P as parse/cache
+  participant E as Engine (interpret | compile)
+  App->>R: run(source, bars, extra?)
+  R->>P: parse (cached by source text, LRU 32)
+  P-->>R: ASDL AST (or parse error → envelope, no throw)
+  R->>E: bars × source, options merged
+  E-->>R: RuntimeResult (plots, events, …)
+  R-->>App: RuntimeResult — never throws for script errors
+```
+
+Constructor options are the **defaults**; per-call `extra` merges over them.
+
+## Worked example — full round trip
+
+```ts
+import { Runtime } from "@hoox-sh/pyne-ts";
+
+const source = `//@version=5
+indicator("donchian-ish", overlay=true)
+length = input.int(20, "Length")
+plot(ta.highest(high, length), title="upper")
+plot(ta.lowest(low, length), title="lower")
+`;
+
+const rt = new Runtime("AAPL", {
+  inputs: { Length: 20 }, // input.* overrides, keyed by input title
+  timeframe: "1D", // visible to the script as timeframe.period
+  broker: { commission: 0.001 }, // only meaningful for strategies
+  mode: "interpret", // default; "compile" | "auto" also valid
+});
+
+const out = rt.run(source, bars, {
+  inputs: { Length: 10 }, // per-call override wins over constructor
+  timeout_seconds: 5, // wall-clock budget (interpret only)
+});
+
+if (out.error) {
+  console.error(out.error_kind, out.error);
+  process.exitCode = 1;
+} else {
+  console.log(out.script_name, out.mode, out.count, "bars");
+  console.log(Object.keys(out.series)); // ["upper", "lower"]
+  console.log(out.series["upper"].at(-1)); // last bar value or null
+}
+```
+
+`out.count === bars.length` on success and `0` on failure. When `out.error` is set, `out.error_kind` is `"parse"`, `"runtime"`, or another engine-specific tag — decide your retry/report logic on `error_kind`, not on the message text.
+
+## Result anatomy
+
+| Field                   | Shape                                             | Notes                                                                                   |
+| ----------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `series`                | `Record<string, (number \| null)[]>`              | One array per named plot, full history, bar-indexed                                     |
+| `plots`                 | `(number \| null)[]`                              | The **first plot's** full column — use `series[title]` (or `.at(-1)`) for per-plot data |
+| `plot_meta`             | `{ title }[]`                                     | Titles aligned with `plots`                                                             |
+| `plot_data`             | `{ [title]: { data: [{ value, time? }] } }`       | Charting-host payload                                                                   |
+| `events`                | `StrategyEvent[]`                                 | entries / exits / cancels / fills, with `bar` idx                                       |
+| `fills`                 | `RuntimeFill[]`                                   | Broker tape: `{ bar, id, side, qty, price }`                                            |
+| `strategy`              | `StrategySummary`                                 | Net profit, drawdown, win rate… when fills ran                                          |
+| `drawings`              | `DrawingEvent[]`                                  | `line` / `label` / `box` / `table` / …                                                  |
+| `logs`                  | `{ level, message, … }[]`                         | `log.info` / `log.warning` / `log.error` output                                         |
+| `mode` / `auto_backend` | see [JS compile](/pyne-ts/docs/reference/compile) | What actually executed                                                                  |
+| `timed_out`             | `boolean`                                         | Set when `timeout_seconds` elapsed                                                      |
+
+## Inputs, in detail
+
+Inputs are matched by **title** (or explicit key), never by position:
+
+```ts
+const src = `//@version=5
+indicator("x")
+len = input.int(20, "Length")
+multiplier = input.float(2.0, "Mult")
+plot(ta.sma(close, len) * multiplier)
+`;
+
+new Runtime("T", { inputs: { Length: 50, Mult: 3 } }).run(src, bars);
+```
+
+- Values are coerced like the script's declared input type; a wrong-typed value is a script-level concern, not a host exception.
+- A per-call `extra` object that is _not_ a plain input map (it has `mode`, `broker`, `inputs`, `timeframe`, `libraries`, `realtime*`, `maxBars`, `timeout_seconds`, `whileCap`, `forCap`) is treated as `RuntimeOptions`. A plain `{ Length: 10 }` object is treated as bare input overrides — no wrapper needed.
+- Unknown keys are ignored silently by design (Pine's own `input.*` declares what the script reads).
+
+## Guard rails you should set in production
+
+| Knob                      | Default     | What it protects                                                                            |
+| ------------------------- | ----------- | ------------------------------------------------------------------------------------------- |
+| `maxBars`                 | `100_000`   | Rejects oversized backtests before parsing                                                  |
+| `whileCap`                | `10_000`    | Per-bar `while` iteration ceiling                                                           |
+| `forCap`                  | `1_000_000` | Per-bar `for` iteration ceiling                                                             |
+| `timeout_seconds`         | none        | Wall-clock budget, interpret only (checked every 32 bars); result carries `timed_out: true` |
+| `maxBars` via constructor | —           | Same cap as a hard constructor default                                                      |
+
+For untrusted scripts (user-supplied Pine), set all four. A script that cannot finish is a `timed_out` result, not a hung process.
+
+## Common pitfalls
+
+| Symptom                                         | Cause                                                           | Fix                                                         |
+| ----------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------- |
+| `error_kind: parse` with a valid-looking script | version header missing/typo — `//@version=5` must be first line | check the first line                                        |
+| `plots` all `null`                              | Warm-up: `ta.sma(close, 200)` on 50 bars                        | supply enough history; `na` is honest here                  |
+| `series` empty but no error                     | script called `plot` zero times                                 | check script flow; `indicator(..., overlay=...)` vs `study` |
+| `compile` mode yields different numbers         | compile ineligible → fell back (`auto`)                         | read `auto_backend` / `compile_fallback_reason`             |
+| `count` smaller than `bars.length`              | `maxBars` cap engaged — actually `error` is set                 | raise `maxBars` or trim input                               |
+| Different result vs Python on same bars         | genuine port gap                                                | file against [parity](/pyne-ts/docs/reference/parity)       |
+
+## See also
+
+- [Runtime contract](/pyne-ts/docs/reference/runtime) — every field, exact types
+- [Streaming and realtime](/pyne-ts/docs/enduser/guides/streaming) — when you have a live bar source
+- [Strategies and the broker](/pyne-ts/docs/enduser/guides/strategies)
+- [Providers](/pyne-ts/docs/enduser/guides/providers) — fetch bars instead of hard-coding them
