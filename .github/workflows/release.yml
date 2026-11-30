@@ -3,7 +3,10 @@
 # Builds `src/cli.ts` with `bun build --compile --minify` for the approved
 # target set (linux-x64, linux-arm64, darwin-arm64, windows-x64 — darwin-x64
 # deliberately excluded), archives each binary with LICENSE + NOTICE + a
-# source-tag pointer (AGPL-3.0 corresponding source), emits a SHA256SUMS file,
+# source-tag pointer (AGPL-3.0 corresponding source), builds .deb and .rpm
+# packages for the two linux targets with nfpm (same staged layout, no extra
+# hosted infrastructure), emits a SHA256SUMS file covering all assets, attests
+# build provenance for them (keyless Sigstore, actions/attest-build-provenance),
 # and attaches everything to the GitHub Release for the tag.
 #
 # Triggers: `v*` tag pushes only, plus `workflow_dispatch` as a dry run
@@ -69,7 +72,8 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          # Pinned for determinism; dependabot does not track Bun — bump manually.
+          bun-version: "1.4.4"
 
       - name: Install
         run: bun install --frozen-lockfile
@@ -105,6 +109,45 @@ jobs:
             tar -czf "dist-release/${asset}.tar.gz" -C stage "${asset}"
           fi
 
+      # nfpm builds .deb/.rpm from the same staged layout (linux targets only).
+      # nfpm is pinned and checksum-verified; config lives in packaging/nfpm.yaml.
+      - name: Install nfpm
+        if: startsWith(matrix.asset, 'linux-')
+        env:
+          NFPM_VERSION: "2.49.0"
+          NFPM_SHA256: "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7" # Linux_x86_64.tar.gz
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "${RUNNER_TEMP}/nfpm.tar.gz" "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "${NFPM_SHA256}  ${RUNNER_TEMP}/nfpm.tar.gz" | sha256sum --check -
+          mkdir -p "${RUNNER_TEMP}/bin"
+          tar -xzf "${RUNNER_TEMP}/nfpm.tar.gz" -C "${RUNNER_TEMP}/bin" nfpm
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+          "${RUNNER_TEMP}/bin/nfpm" --version
+
+      - name: Build .deb and .rpm packages
+        if: startsWith(matrix.asset, 'linux-')
+        run: |
+          set -euo pipefail
+          case "${{ matrix.asset }}" in
+            linux-x64)   PKG_ARCH=amd64 ;;
+            linux-arm64) PKG_ARCH=arm64 ;;
+            *) echo "no deb/rpm for asset ${{ matrix.asset }}" >&2; exit 1 ;;
+          esac
+          version="$(grep -m1 '"version"' package.json | cut -d'"' -f4)"
+          asset="pyne-ts-${{ matrix.asset }}"
+          root="pkgroot/${asset}"
+          mkdir -p "${root}/usr/bin" "${root}/usr/share/doc/pyne-ts"
+          install -m 0755 "stage/${asset}/pyne-ts" "${root}/usr/bin/pyne-ts"
+          install -m 0644 LICENSE NOTICE "stage/${asset}/SOURCE.txt" "${root}/usr/share/doc/pyne-ts/"
+          target="${PWD}/dist-release/"
+          config="${PWD}/packaging/nfpm.yaml"
+          cd "${root}"
+          NFPM_ARCH="${PKG_ARCH}" VERSION="${version}" nfpm package --config "${config}" --packager deb --target "${target}"
+          NFPM_ARCH="${PKG_ARCH}" VERSION="${version}" nfpm package --config "${config}" --packager rpm --target "${target}"
+          dpkg-deb --info "${target}"*.deb
+          dpkg-deb --contents "${target}"*.deb
+
       - name: Smoke-test linux-x64 binary
         if: matrix.target == 'bun-linux-x64'
         run: |
@@ -117,21 +160,27 @@ jobs:
       - name: Verify archive contents
         run: |
           set -euo pipefail
-          for f in dist-release/*; do
+          # Archives must carry the AGPL payload; .deb packages are checked with dpkg-deb.
+          # (No rpm tooling is assumed on ubuntu-latest; RPM layout is verified at build time and locally.)
+          for f in dist-release/*.tar.gz dist-release/*.zip; do
+            [ -f "$f" ] || continue
             echo "== ${f}"
-            case "${f}" in
-              *.zip)    unzip -l "${f}" ;;
-              *.tar.gz) tar -tzf "${f}" ;;
-            esac
-          done
-          for f in dist-release/*; do
             case "${f}" in
               *.zip)    listing="$(unzip -Z1 "${f}")" ;;
               *.tar.gz) listing="$(tar -tzf "${f}")" ;;
             esac
+            echo "${listing}"
             echo "${listing}" | grep -q "LICENSE"
             echo "${listing}" | grep -q "NOTICE"
             echo "${listing}" | grep -q "SOURCE.txt"
+          done
+          for f in dist-release/*.deb; do
+            [ -f "$f" ] || continue
+            echo "== ${f}"
+            dpkg-deb --contents "${f}"
+            dpkg-deb --contents "${f}" | grep -q "usr/bin/pyne-ts"
+            dpkg-deb --contents "${f}" | grep -q "usr/share/doc/pyne-ts/LICENSE"
+            dpkg-deb --contents "${f}" | grep -q "usr/share/doc/pyne-ts/NOTICE"
           done
 
       - name: Upload binary artifact
@@ -147,6 +196,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [build]
+    permissions:
+      contents: read
+      id-token: write # Sigstore keyless signing for provenance attestation
+      attestations: write # store the attestation on this repository
     steps:
       - name: Download binaries
         uses: actions/download-artifact@v7
@@ -159,9 +212,18 @@ jobs:
         run: |
           set -euo pipefail
           cd release-assets
-          sha256sum *.tar.gz *.zip > SHA256SUMS
+          sha256sum -- *.tar.gz *.zip *.deb *.rpm > SHA256SUMS
           sha256sum --check SHA256SUMS
           cat SHA256SUMS
+
+      # Build provenance for every released asset (subjects come from SHA256SUMS).
+      # Tag pushes only: workflow_dispatch dry runs build artifacts but must not
+      # mint Sigstore attestations.
+      - name: Attest build provenance
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: release-assets/SHA256SUMS
 
       - name: Upload release assets bundle
         uses: actions/upload-artifact@v7
@@ -197,6 +259,9 @@ jobs:
             Single-file `pyne-ts` CLI binaries, built from this tag with `bun build --compile --minify`.
 
             Targets: linux-x64 · linux-arm64 · darwin-arm64 · windows-x64
+            Debian/Ubuntu: `pyne-ts_<version>_amd64.deb` / `_arm64.deb` · Fedora/RHEL: `pyne-ts-<version>-1.x86_64.rpm` / `aarch64.rpm` (same staged layout, built with nfpm — install with `sudo dpkg -i` / `sudo rpm -i --nosignature`, both packages are unsigned)
+
+            **Build provenance:** every asset in `SHA256SUMS` is covered by a Sigstore keyless build-provenance attestation (workflow identity, OIDC). Verify with: `gh attestation verify <file> --repo hoox-sh/pyne-ts`
 
             **Corresponding source (AGPL-3.0 §6):** the git tag this release was cut from —
             https://github.com/hoox-sh/pyne-ts/tree/${{ github.ref_name }}

@@ -1,0 +1,30 @@
+# Maintainer: HOOX <noreply@hoox.sh>
+# DRAFT for AUR package `pyne-ts-bin` — not published. See README.md.
+pkgname=pyne-ts-bin
+pkgver=0.11.1
+pkgrel=1
+pkgdesc='PyneTS — TypeScript/Bun Pine Script library and CLI (prebuilt binary)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/hoox-sh/pyne-ts'
+license=('AGPL-3.0-or-later')
+provides=('pyne-ts')
+conflicts=('pyne-ts')
+depends=('glibc')
+source_x86_64=("https://github.com/hoox-sh/pyne-ts/releases/download/v${pkgver}/pyne-ts-linux-x64.tar.gz")
+source_aarch64=("https://github.com/hoox-sh/pyne-ts/releases/download/v${pkgver}/pyne-ts-linux-arm64.tar.gz")
+# TODO(release): replace both placeholders with the real sha256 from the
+# release's SHA256SUMS (or run: updpkgsums) before publishing to the AUR.
+sha256sums_x86_64=('TODO_SHA256_pyne-ts-linux-x64.tar.gz')
+sha256sums_aarch64=('TODO_SHA256_pyne-ts-linux-arm64.tar.gz')
+
+package() {
+  local asset
+  if [[ "$CARCH" == "x86_64" ]]; then
+    asset='pyne-ts-linux-x64'
+  else
+    asset='pyne-ts-linux-arm64'
+  fi
+  cd "${srcdir}/${asset}" || return 1
+  install -Dm755 pyne-ts "${pkgdir}/usr/bin/pyne-ts"
+  install -Dm644 LICENSE NOTICE SOURCE.txt -t "${pkgdir}/usr/share/licenses/${pkgname}/"
+}

@@ -23,7 +23,8 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          # Pinned for determinism; dependabot does not track Bun — bump manually.
+          bun-version: "1.4.4"
 
       - name: Install
         run: bun install --frozen-lockfile

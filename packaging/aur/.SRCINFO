@@ -1,0 +1,17 @@
+pkgbase = pyne-ts-bin
+	pkgdesc = PyneTS — TypeScript/Bun Pine Script library and CLI (prebuilt binary)
+	pkgver = 0.11.1
+	pkgrel = 1
+	url = https://github.com/hoox-sh/pyne-ts
+	arch = x86_64
+	arch = aarch64
+	license = AGPL-3.0-or-later
+	depends = glibc
+	provides = pyne-ts
+	conflicts = pyne-ts
+	source_x86_64 = https://github.com/hoox-sh/pyne-ts/releases/download/v0.11.1/pyne-ts-linux-x64.tar.gz
+	source_aarch64 = https://github.com/hoox-sh/pyne-ts/releases/download/v0.11.1/pyne-ts-linux-arm64.tar.gz
+	sha256sums_x86_64 = TODO_SHA256_pyne-ts-linux-x64.tar.gz
+	sha256sums_aarch64 = TODO_SHA256_pyne-ts-linux-arm64.tar.gz
+
+pkgname = pyne-ts-bin

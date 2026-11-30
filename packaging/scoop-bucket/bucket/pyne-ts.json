@@ -1,0 +1,28 @@
+{
+  "version": "0.11.1",
+  "description": "PyneTS — TypeScript/Bun Pine Script library and CLI",
+  "homepage": "https://github.com/hoox-sh/pyne-ts",
+  "license": "AGPL-3.0-or-later",
+  "license_url": "https://github.com/hoox-sh/pyne-ts/blob/main/LICENSE",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/hoox-sh/pyne-ts/releases/download/v0.11.1/pyne-ts-windows-x64.zip",
+      "hash": "TODO_SHA256_OF_pyne-ts-windows-x64.zip__read_from_release_SHA256SUMS"
+    }
+  },
+  "extract_dir": "pyne-ts-windows-x64",
+  "bin": "pyne-ts.exe",
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/hoox-sh/pyne-ts/releases/download/v$version/pyne-ts-windows-x64.zip"
+      }
+    },
+    "hash": {
+      "url": "https://github.com/hoox-sh/pyne-ts/releases/download/v$version/SHA256SUMS",
+      "regex": "([a-fA-F0-9]{64})\\s+pyne-ts-windows-x64\\.zip"
+    }
+  },
+  "notes": "Binaries are not code-signed. Windows SmartScreen will warn on first run — choose 'More info' → 'Run anyway'. AGPL-3.0-or-later; corresponding source: the git tag of this release (see SOURCE.txt inside the archive)."
+}

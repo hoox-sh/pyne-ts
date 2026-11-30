@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-11-30
+
+Docker image and distribution pipeline; no runtime or API changes.
+
+### Added
+
+- **Docker image** — multi-stage BuildKit `Dockerfile`: production-deps stage with cache mounts, non-root `runtime` stage (`pyne`, uid 10001) on `oven/bun:1.4.4-slim` pinned by tag **and** digest, OCI labels (incl. `org.opencontainers.image.source` → corresponding source tag), AGPL `LICENSE` + `NOTICE` baked in, plus a `dev` target that runs the test suite. `.dockerignore` keeps the context clean. [.github/workflows/docker.yml](.github/workflows/docker.yml) builds + smoke-tests on every push to `main` and PR, and on `v*` tags pushes `linux/amd64` + `linux/arm64` to `ghcr.io/hoox-sh/pyne-ts` (default `GITHUB_TOKEN`, `packages: write`; provenance `mode=max` + SBOM). Nothing is pushed before a tag. README gains a Docker section; smoke test asserts the CLI reports the `package.json` version.
+- **Distribution drafts** in `packaging/` (nothing published): Homebrew tap formula (`packaging/homebrew-tap/`), Scoop manifest (`packaging/scoop-bucket/`), AUR `pyne-ts-bin` PKGBUILD + `.SRCINFO` (`packaging/aur/`), and an `nfpm.yaml` + runbook (`packaging/README.md`). Recommendation recorded: no hosted apt repository — use the `.deb`.
+
+### Changed
+
+- **Release pipeline hardening** — Bun pinned to `1.4.4` in `ci.yml`, `publish.yml`, `release.yml` (was `latest`; dependabot does not track Bun, bump manually). Dependabot now runs weekly (was monthly).
+- **`.deb` / `.rpm` release assets** — `release.yml` builds both for `linux-x64` (amd64) and `linux-arm64` (arm64) from the same staged layout as the tar/zip assets, using nfpm `2.49.0` pinned and SHA256-verified; both packages are unsigned (`rpm -i --nosignature`). `SHA256SUMS` now covers `*.tar.gz`, `*.zip`, `*.deb`, `*.rpm`. Release assets are attested with keyless Sigstore build provenance (`actions/attest-build-provenance`, OIDC) on tag pushes; verify with `gh attestation verify <file> --repo hoox-sh/pyne-ts`.
+- **Docs** — README "Install → At a glance" channel matrix (live vs. pending-approval per channel); `docs/install.mdx` "Other distribution channels"; `distribution-plan.md` 2026-11-30 addendum (container-image rejection superseded by owner; deb/rpm + attestation recorded; apt deferred); `GLOSSARY.md` gains **Distribution channel** and **Release asset**.
+
+### Notes
+
+- npmjs.com trusted-publisher still points at the old repo name; the owner must re-point it on npmjs.com. `NPM_TOKEN_HOOXSH` is used for this publish.
+- Binaries remain unsigned (Gatekeeper / SmartScreen warnings); Homebrew/Scoop/AUR stay drafts until the owner creates the tap/bucket/AUR entries after the first published release.
+
 ## [0.11.1] - 2026-11-25
 
 ### Changed

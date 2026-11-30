@@ -110,3 +110,14 @@ None of 1–6 has been done. No packages were published, no workflows added, no 
 ## What this plan deliberately did not do
 
 Publish/tag 0.11.0 (owner's flow), create any workflow, sign binaries, test the CDNs under an actual browser, build the `parse.browser.js` bundle, change `package.json`, or fix F2. All waiting on the decisions above.
+
+## Addendum — 2026-11-30 (owner-commissioned full distribution sweep)
+
+The 2026-11-25 record above is unchanged; this addendum supersedes two of its positions and adds the current state. The owner commissioned the sweep on 2026-11-30; everything that _publishes_ remains owner-gated.
+
+- **Container image — rejection superseded.** The owner overrode the 2026-11-25 "Container image (ghcr.io) — Rejected" row on 2026-11-30: the image is built, smoke-tested and multi-arch (see `Dockerfile`, `.github/workflows/docker.yml`, `.oo/proof-docker.md`); pushing to ghcr.io still waits for owner approval and a `v*` tag.
+- **Homebrew / Scoop / AUR — drafts now exist.** The "Revisit after K2 ships" condition is partially met (binaries + release workflow exist; no published release yet). Drafts live in `packaging/homebrew-tap/`, `packaging/scoop-bucket/`, `packaging/aur/` (see `packaging/README.md`). No tap/bucket/AUR package exists yet; creating them is an owner action and waits on the first published release for real asset hashes.
+- **deb/rpm (new).** `release.yml` now builds `.deb` and `.rpm` from the same staged layout as the tar/zip assets via pinned, checksum-verified nfpm (`packaging/nfpm.yaml`). No new hosted infrastructure; packages attach to the GitHub Release next to the tarballs and are covered by `SHA256SUMS` and the provenance attestation.
+- **Build provenance (new).** Release assets are attested with keyless Sigstore (`actions/attest-build-provenance`, OIDC, no stored secrets) on tag pushes; `gh attestation verify` works on every released asset.
+- **apt repository — still not doing it.** Recommendation: skip hosting an apt repo (reprepro/GitHub Pages or other) for now; the `.deb` release asset covers the need with zero new infrastructure or signing-key custody. Revisit only on concrete user demand; this supersedes nothing above, it just records the decision against the "Homebrew/scoop/apt/AUR" rejection row for the deb case.
+- **Announcement channels still warm:** distribution remains npm + CDN + GitHub Releases (+ deb/rpm + image pending approvals). Status of every channel lives in the README "Install → At a glance" matrix; this file remains the decision record.

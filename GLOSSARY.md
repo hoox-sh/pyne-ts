@@ -16,6 +16,8 @@ Format: **Term** — one line. _Avoid:_ the near-synonym that causes drift.
 - **Engineering** — Seat `oo-spec-2`, Head of Engineering: owns engineering work and decisions and nothing outside the engineering domain — anything else goes to the Chief.
 - **Identity** — Seat `oo-identity`, Identity Lead (Cooperate Identity and Design): owns brand identity, naming, voice, and visual consistency and nothing outside that domain — anything else goes to the Chief.
 - **Design** — Seat `oo-design`, Design Lead (Cooperate Identity and Design): owns product and interface design, design systems, and accessibility and nothing outside that domain — anything else goes to the Chief.
+- **Distribution channel** — the route a release takes to a user (npm, CDN, GitHub Release assets, container registry, OS package). Every channel ships the same version and identical AGPL assets. _Avoid:_ "mirror" (implies serving the same bytes elsewhere), bare "channel" (collides with release channels).
+- **Release asset** — a file attached to a GitHub Release (tar/zip archives, `.deb`, `.rpm`, `SHA256SUMS`). Release assets are covered by the Sigstore provenance attestation; CI "artifacts" are build by-products and are not assets. _Avoid:_ "artifact" for attested release files.
 
 <!-- oo:glossary:begin -->
 

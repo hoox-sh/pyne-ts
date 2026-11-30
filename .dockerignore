@@ -1,0 +1,40 @@
+# Build context: keep it to what the image needs
+# (package.json, bun.lock, src/, test/, scripts/, LICENSE, NOTICE).
+#
+# VCS / CI metadata — never needed inside the image
+.git
+.github
+.gitignore
+.gitattributes
+
+# OpenOrchestrate / agent state — local only
+.oo
+.opencode
+.grok
+.tools
+.grok
+AGENTS.md
+CLAUDE.local.md
+opencode.jsonc
+
+# Dependencies and build outputs (rebuilt inside the image)
+node_modules
+dist
+coverage
+*.tgz
+
+# Docs and assets not needed at runtime
+docs
+brand
+okf
+distribution-plan.md
+PARITY.md
+PERFORMANCE.md
+CHANGELOG.md
+codecov.yml
+
+# Local env / logs / OS cruft
+.env
+.env.*
+*.log
+.DS_Store

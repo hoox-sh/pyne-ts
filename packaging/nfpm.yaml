@@ -1,0 +1,59 @@
+# nfpm configuration for the pyne-ts .deb / .rpm release assets.
+#
+# Environment (set by .github/workflows/release.yml, or manually):
+#   VERSION   package version WITHOUT leading "v", e.g. 0.11.1 (read from package.json)
+#   NFPM_ARCH package architecture: amd64 | arm64 (nfpm maps arm64 -> aarch64 for rpm)
+#
+# Paths in `contents` are relative to the staging root, which must contain:
+#   usr/bin/pyne-ts
+#   usr/share/doc/pyne-ts/{LICENSE,NOTICE,SOURCE.txt}
+# Run from that staging root:
+#   cd pkgroot/pyne-ts-linux-x64 && VERSION=0.11.1 NFPM_ARCH=amd64 \
+#     nfpm package --config ../../packaging/nfpm.yaml --packager deb --target "$OLDPWD/dist-release/"
+# (top-level fields like version/arch are expanded from the environment by
+# nfpm; `contents` paths are deliberately relative, no expansion needed.)
+#
+# The staged layout is built by the release workflow from the same files that
+# go into the tar/zip assets, so the packages and archives never drift.
+
+name: pyne-ts
+arch: "${NFPM_ARCH}"
+platform: linux
+version: "${VERSION}"
+release: "1"
+section: utils
+priority: optional
+maintainer: "HOOX <noreply@hoox.sh>"
+vendor: HOOX
+homepage: "https://github.com/hoox-sh/pyne-ts"
+license: AGPL-3.0-or-later
+description: |
+  PyneTS is the TypeScript/Bun Pine Script library and CLI: parse, unparse,
+  interpret, compile, and stream. This package ships the single-file `pyne-ts`
+  CLI built with `bun build --compile`. The library is also published to npm
+  as @hoox-sh/pyne-ts. Corresponding source for this binary is the git tag
+  this release was built from (see /usr/share/doc/pyne-ts/SOURCE.txt).
+# Bun's linux binaries are glibc-linked.
+depends:
+  - libc6
+overrides:
+  rpm:
+    depends:
+      - glibc
+contents:
+  - src: usr/bin/pyne-ts
+    dst: /usr/bin/pyne-ts
+    file_info:
+      mode: 0755
+  - src: usr/share/doc/pyne-ts/LICENSE
+    dst: /usr/share/doc/pyne-ts/LICENSE
+    file_info:
+      mode: 0644
+  - src: usr/share/doc/pyne-ts/NOTICE
+    dst: /usr/share/doc/pyne-ts/NOTICE
+    file_info:
+      mode: 0644
+  - src: usr/share/doc/pyne-ts/SOURCE.txt
+    dst: /usr/share/doc/pyne-ts/SOURCE.txt
+    file_info:
+      mode: 0644
