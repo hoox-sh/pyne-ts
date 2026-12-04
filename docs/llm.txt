@@ -6,7 +6,7 @@ Repository: https://github.com/hoox-sh/pyne-ts
 
 PyneTS is the TypeScript / Bun library for Pine Script: parse, unparse,
 interpret, JS-compile. Python pynescript is the source of truth; when
-semantics disagree, Python wins. Package: @hoox-sh/pyne-ts (current 0.12.1).
+semantics disagree, Python wins. Package: @hoox-sh/pyne-ts (current 0.13.0).
 Not a Cloudflare Worker, not Numba, not a TradingView product.
 
 SITE MAP

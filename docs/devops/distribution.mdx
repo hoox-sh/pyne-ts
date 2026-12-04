@@ -94,7 +94,7 @@ gh attestation verify pyne-ts-linux-x64.tar.gz --repo hoox-sh/pyne-ts
 
 ## Version pinning guidance
 
-- **Production:** pin exact versions (`0.12.1`) and upgrade deliberately; the API is stable but the runtime tracks PYNE semantics, which can shift builtin behavior between PYNE releases.
+- **Production:** pin exact versions (`0.13.0`) and upgrade deliberately; the API is stable but the runtime tracks PYNE semantics, which can shift builtin behavior between PYNE releases.
 - **CI:** pin the CLI binary or Docker image by digest where supply-chain policy demands it.
 - **Lockfiles:** the repo uses Bun — do not regenerate with npm (`npm install` creates a forbidden `package-lock.json`).
 

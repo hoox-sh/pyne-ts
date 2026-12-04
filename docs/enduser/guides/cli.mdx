@@ -46,7 +46,7 @@ description: "pyne-ts check / format / run / dump / info — Rich TTY, JSON on p
 
 `pyne-ts` is a Bun CLI for parse, format, AST dump, and evaluate. TTY output is a Rich-inspired panel (PYNE volt palette). **Pipes and `--json` stay machine-readable.** Exit codes: `0` ok, `1` syntax/runtime, `2` usage.
 
-**`pyne-ts run` calls `Runtime.run`**, matching Python **`pyne execute`**. Python `pyne run` is compile-only synthetic smoke. Default `--mode interpret`. `--mode compile` / `auto` select JS emit (`@hoox-sh/pyne-ts` **0.12.1**).
+**`pyne-ts run` calls `Runtime.run`**, matching Python **`pyne execute`**. Python `pyne run` is compile-only synthetic smoke. Default `--mode interpret`. `--mode compile` / `auto` select JS emit (`@hoox-sh/pyne-ts` **0.13.0**).
 
 The `pyne-ts` bin is TypeScript with a `#!/usr/bin/env bun` shebang — it needs Bun on `PATH`. `npx` on a Node-only host will not run it.
 

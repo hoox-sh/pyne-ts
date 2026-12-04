@@ -7,11 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-04
+
 ### Added
 
 - **`dayofyear(time?)`** builtin on both backends (interpret + compile),
   matching Python's `datetime.timetuple().tm_yday` (1–366). Exposed from the
   package entry point as `dayOfYear` alongside `weekOfYear` / `timeTradingDay`.
+
+### Changed
+
+- **Toolchain: TypeScript 5.9.3 → 7.0.2** (native port). Dev-dependency only;
+  `tsc --noEmit`, the full test suite, and `bun run build` are green on 7.0.2.
+  No runtime or public-API change.
+- **Stricter compiler flags, type-level only:** added `noUncheckedIndexedAccess`,
+  `noImplicitOverride`, `noImplicitReturns`, `noFallthroughCasesInSwitch`. All
+  resulting diagnostics fixed without runtime changes. `exactOptionalPropertyTypes`,
+  `noUnusedLocals`, `noUnusedParameters` remain shelved — every remaining diagnostic
+  is in ANTLR-generated `src/generated/`, which is generated, not hand-maintained.
+- **`lint:boundaries` enforces again.** dependency-cruiser cannot transpile
+  TypeScript 7 on its tsc path, so it cruised 0 modules and exited 0 (including
+  in CI). Switched to its `swc` parser; the four boundary rules are unchanged.
+  The gate now scans 190 modules / 473 dependencies and fails on violations
+  (probe-verified).
+- Type-only and dead-code cleanup repo-wide (type-only imports, iterator-style
+  loops, two regex-guarded `||` → `??`) — no behavioral change.
 
 ### Fixed
 
@@ -27,11 +47,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the argument through its `isinstance(x, (int, float))` fallback, yielding its
   documented defaults. The guard now substitutes `na` for just the offending
   argument on both backends, restoring Python parity for `ta.gamma_levels`,
-  `ta.breakout_detection` (via `ta.signal_confluence`) and friends. This
-  fixes the `ta.gamma_levels` / `ta.gamma_subscript` / `ta.signal_confluence`
-  parity failures against PYNE 0.7.6.
+  `ta.breakout_detection` (via `ta.signal_confluence`) and friends.
 - **Parity re-verified against PYNE 0.7.6** (`PYNESCRIPT_ROOT`): `bun test`,
   `tsc --noEmit` and `lint:boundaries` are green; PARITY.md updated.
+- **Subprocess-spawn test flakes deflaked:** `test/bundle.test.ts` and
+  `test/cli.test.ts` per-test timeouts 5s → 15s (`SPAWN_TIMEOUT_MS`). The
+  failures were load-induced, not assertion failures; no assertions changed.
+
+### Notes
+
+- Tagging `v0.13.0` publishes `@hoox-sh/pyne-ts@0.13.0` to npm (OIDC), builds
+  the GitHub Release (binaries, `.deb`/`.rpm`, `SHA256SUMS`, Sigstore
+  attestations) and the `ghcr.io/hoox-sh/pyne-ts` multi-arch image — all via
+  CI on the tag; nothing is published by hand. Binaries remain unsigned;
+  Homebrew/Scoop/AUR remain drafts; the npm trusted-publisher note from
+  0.11.1/0.12.x still applies unless re-pointed on npmjs.com.
 
 ## [0.12.1] - 2026-11-30
 
