@@ -50,7 +50,8 @@ module.exports = {
     // },
   ],
   options: {
-    tsPreCompilationDeps: true,
+    parser: "swc",
+    tsPreCompilationDeps: false,
     doNotFollow: { path: "node_modules" },
     exclude: { path: "^(dist|node_modules)/" },
     enhancedResolveOptions: {

@@ -92,6 +92,7 @@
     "antlr4": "4.13.2"
   },
   "devDependencies": {
+    "@swc/core": "^1.16.22",
     "@types/bun": "^1.3.14",
     "dependency-cruiser": "^18.9.0",
     "typescript": "^7.0.2"
