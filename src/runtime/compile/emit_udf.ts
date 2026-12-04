@@ -214,8 +214,7 @@ function stForFunc(ctx: EmitCtx, pine: string, safe: string): string[] {
 function formalPineNames(node: FunctionDef): string[] {
   const params = Array.isArray(node.args) ? node.args : [];
   const names: string[] = [];
-  for (let i = 0; i < params.length; i++) {
-    const p = params[i]!;
+  for (const [i, p] of params.entries()) {
     names.push(node.method && i === 0 && !p.name ? "this" : p.name);
   }
   return names;
@@ -294,11 +293,11 @@ export function emitFunctionDef(
 
   try {
     const formals: string[] = [];
-    for (let i = 0; i < params.length; i++) {
+    for (const [i, param] of params.entries()) {
       const pine = pineParams[i]!;
       const ident = safeIdent(pine);
       if (seriesSet.has(pine)) formals.push(ident);
-      else formals.push(`${ident} = ${emitDefault(params[i]!, visitStmt)}`);
+      else formals.push(`${ident} = ${emitDefault(param, visitStmt)}`);
     }
 
     const lines: string[] = [];
@@ -321,8 +320,7 @@ export function emitFunctionDef(
     };
 
     let emittedReturn = false;
-    for (let i = 0; i < body.length; i++) {
-      const s = body[i]!;
+    for (const [i, s] of body.entries()) {
       const raw = visitBody(s);
       if (!raw || !raw.trim()) continue;
       const isLast = i === body.length - 1;

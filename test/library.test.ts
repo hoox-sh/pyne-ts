@@ -134,13 +134,13 @@ describe("stub polyfills", () => {
   test("index_2d_to_1d(10, 5, 2, 3) === 13", () => {
     expect(index_2d_to_1d(10, 5, 2, 3)).toBe(13);
     expect(applyStubExport("index_2d_to_1d", [10, 5, 2, 3])).toBe(13);
-    expect(STUB_KNOWN_EXPORTS.index_2d_to_1d(10, 5, 2, 3)).toBe(13);
+    expect(STUB_KNOWN_EXPORTS.index_2d_to_1d?.(10, 5, 2, 3)).toBe(13);
   });
 
   test("index_1d_to_2d(10, 5, 13) === [2, 3]", () => {
     expect(index_1d_to_2d(10, 5, 13)).toEqual([2, 3]);
     expect(applyStubExport("index_1d_to_2d", [10, 5, 13])).toEqual([2, 3]);
-    expect(STUB_KNOWN_EXPORTS.index_1d_to_2d(10, 5, 13)).toEqual([2, 3]);
+    expect(STUB_KNOWN_EXPORTS.index_1d_to_2d?.(10, 5, 13)).toEqual([2, 3]);
   });
 
   test("aliases dim_x/dim_y/ix/iy", () => {

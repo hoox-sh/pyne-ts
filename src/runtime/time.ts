@@ -226,7 +226,7 @@ function parseTimezoneOffsetMinutes(tzSpec: string): number {
   const m =
     /^(?:(?:UTC|GMT)\s*)?([+-])\s*(\d{1,2})(?::(\d{2})|(\d{2}))?$/i.exec(z);
   if (!m) return 0;
-  return offsetFromHm(m[1]!, Number(m[2]), Number(m[3] || m[4] || 0));
+  return offsetFromHm(m[1]!, Number(m[2]), Number(m[3] ?? m[4] ?? 0));
 }
 
 function normalizeTimestampText(s: string): string {

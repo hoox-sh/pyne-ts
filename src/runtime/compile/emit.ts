@@ -214,7 +214,7 @@ function assemble(ctx: EmitCtx, body: string[]): string {
     if (CHART_ARR.has(arr) || /^plot_\d+$/.test(arr)) continue;
     lines.push(`  const ${arr} = new Array(n_bars).fill(null);`);
   }
-  for (let i = 0; i < ctx.plots.length; i++) {
+  for (const i of ctx.plots.keys()) {
     lines.push(`  const plot_${i} = new Array(n_bars).fill(null);`);
   }
   for (const arr of [...ctx.stArrays].sort()) {
@@ -276,10 +276,8 @@ function assemble(ctx: EmitCtx, body: string[]): string {
   }
   lines.push("  }");
   lines.push("  const __plots = Object.create(null);");
-  for (let i = 0; i < ctx.plots.length; i++) {
-    lines.push(
-      `  __plots[${JSON.stringify(ctx.plots[i]!.title)}] = plot_${i};`,
-    );
+  for (const [i, plot] of ctx.plots.entries()) {
+    lines.push(`  __plots[${JSON.stringify(plot.title)}] = plot_${i};`);
   }
   const extras: string[] = [];
   if (ctx.usesStrategy) extras.push("__h.strategy.extras()");
@@ -1075,8 +1073,7 @@ function emitStore(
     const tmp = `__t${state.tmp++}`;
     const lines = [`const ${tmp} = ${rhs};`];
     const elts = target.elts ?? [];
-    for (let i = 0; i < elts.length; i++) {
-      const el = elts[i]!;
+    for (const [i, el] of elts.entries()) {
       if (el.kind === "Name") {
         lines.push(storeName(state, el.id, `${tmp}[${i}]`, isVar));
       } else {
@@ -1160,8 +1157,7 @@ function emitBranch(state: State, stmts: stmt[], asExpr: boolean): string {
   const list = stmts ?? [];
   if (list.length === 0) return asExpr ? "return null;" : "";
   const lines: string[] = [];
-  for (let i = 0; i < list.length; i++) {
-    const s = list[i]!;
+  for (const [i, s] of list.entries()) {
     const tail = asExpr && i === list.length - 1;
     if (tail) {
       const inner = unwrapExpr(s);

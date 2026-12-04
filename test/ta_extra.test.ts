@@ -96,7 +96,6 @@ describe("ta.kama incremental", () => {
     expect(out[1]).toBeNull();
     expect(out[2]).toBeNull();
     const fastest = 2 / 3;
-    const slowest = 2 / 31;
     const sc = fastest * fastest;
     const k3 = 3 + sc * (4 - 3);
     expect(out[3]).toBeCloseTo(k3);

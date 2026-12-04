@@ -24,7 +24,7 @@ import type { LogRecord } from "../log.ts";
 import type { Fill, StrategyEvent, StrategySummary } from "../strategy.ts";
 
 export type CompileRunExtras = {
-  inputs?: CompileHelperInputs;
+  inputs?: CompileHelperInputs | undefined;
 };
 
 const CACHE_MAX = 128;

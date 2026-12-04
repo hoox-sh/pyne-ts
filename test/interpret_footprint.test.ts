@@ -203,10 +203,10 @@ plot(array.size(footprint.rows(fp)), "n")`);
     expect(out.series.n).toEqual([5, 5, 5, 5, 5]);
     const buy = out.series.b!;
     const sell = out.series.s!;
-    expect(buy[0]).toBeCloseTo(6022.3982120158635, 10);
-    expect(sell[0]).toBeCloseTo(5259.805398323103, 10);
-    for (const v of buy) expect(v).toBe(buy[0]);
-    for (const v of sell) expect(v).toBe(sell[0]);
+    expect(buy[0]!).toBeCloseTo(6022.3982120158635, 10);
+    expect(sell[0]!).toBeCloseTo(5259.805398323103, 10);
+    for (const v of buy) expect(v).toBe(buy[0]!);
+    for (const v of sell) expect(v).toBe(sell[0]!);
   });
 });
 

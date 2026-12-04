@@ -525,7 +525,7 @@ class RingBuffer<T = Cell> {
     const out = new RingBuffer<T>(this.cap);
     out.head = this.head;
     out.count = this.count;
-    for (let i = 0; i < this.cap; i++) out.data[i] = this.data[i];
+    for (const [i, v] of this.data.entries()) out.data[i] = v;
     return out;
   }
 }
@@ -2166,7 +2166,7 @@ export class TaEngine {
    * Intraday Intensity: ((2c-h-l)/(h-l))*volume. Zero range → 0; H/L/C na → na;
    * vol na → 0 (`_builtin_ta_iii` * volume).
    */
-  iii(site: string, high: Cell, low: Cell, close: Cell, volume: Cell): Cell {
+  iii(_site: string, high: Cell, low: Cell, close: Cell, volume: Cell): Cell {
     const h = finiteCell(high);
     const l = finiteCell(low);
     const c = finiteCell(close);
@@ -2293,11 +2293,11 @@ export class TaEngine {
    * Optional `type` is accepted; classic levels are always returned.
    */
   pivotPoints(
-    site: string,
+    _site: string,
     high: Cell,
     low: Cell,
     close: Cell,
-    type?: string,
+    _type?: string,
   ): PivotPoints {
     const h = finiteCell(high);
     const l = finiteCell(low);
@@ -4345,7 +4345,7 @@ export class TaEngine {
   }
 
   /** `advanced.py` `_builtin_ta_trend_strength`. */
-  trendStrength(price: Cell, adx: Cell, rsi: Cell): number {
+  trendStrength(_price: Cell, adx: Cell, rsi: Cell): number {
     const a = finiteCell(adx) ?? 20;
     const r = finiteCell(rsi) ?? 50;
     const adxNorm = Math.min(100, Math.max(0, a));
@@ -5149,9 +5149,9 @@ export class TaEngine {
     const dNew = dh[0];
     const dOld = TaEngine.oldest(dh);
     const cycPerf =
-      cNew !== null && cOld !== null && cNew !== 0 ? (cOld - cNew) / cNew : 0;
+      cNew != null && cOld != null && cNew !== 0 ? (cOld - cNew) / cNew : 0;
     const defPerf =
-      dNew !== null && dOld !== null && dNew !== 0 ? (dOld - dNew) / dNew : 0;
+      dNew != null && dOld != null && dNew !== 0 ? (dOld - dNew) / dNew : 0;
     const unemp = TaEngine.oldest(uh) ?? 0.05;
     if (cycPerf > defPerf && unemp < 0.04) return "early_cycle";
     if (cycPerf > defPerf && unemp < 0.06) return "mid_cycle";
@@ -5175,7 +5175,7 @@ export class TaEngine {
     const vNew = vh[0];
     const vOld = TaEngine.oldest(vh);
     const vChange =
-      vNew !== null && vOld !== null && vNew !== 0
+      vNew != null && vOld != null && vNew !== 0
         ? ((vOld - vNew) / vNew) * 100
         : 0;
     const m = TaEngine.oldest(mh) ?? 0;
@@ -5197,18 +5197,18 @@ export class TaEngine {
     const uNew = uh[0];
     const uOld = TaEngine.oldest(uh);
     const usdChange =
-      uNew !== null && uOld !== null && uNew !== 0
+      uNew != null && uOld != null && uNew !== 0
         ? -((uOld - uNew) / uNew) * 100
         : 0;
     const cNew = ch[0];
     const cOld = TaEngine.oldest(ch);
     const commChange =
-      cNew !== null && cOld !== null && cNew !== 0
+      cNew != null && cOld != null && cNew !== 0
         ? ((cOld - cNew) / cNew) * 100
         : 0;
     const yNew = yh[0];
     const yOld = TaEngine.oldest(yh);
-    const yieldsChange = yNew !== null && yOld !== null ? yOld - yNew : 0;
+    const yieldsChange = yNew != null && yOld != null ? yOld - yNew : 0;
     const pressure = usdChange * 0.3 + commChange * 0.4 + yieldsChange * 0.3;
     return Math.max(-100, Math.min(100, pressure * 10));
   }
@@ -5220,8 +5220,7 @@ export class TaEngine {
     for (const p of probabilities) totalProb += p;
     if (totalProb === 0) return 0;
     let ev = 0;
-    for (let i = 0; i < returns.length; i++)
-      ev += returns[i]! * probabilities[i]!;
+    for (const [i, ret] of returns.entries()) ev += ret * probabilities[i]!;
     return finiteOut(ev / totalProb) ?? 0;
   }
 
@@ -5416,12 +5415,13 @@ export class TaEngine {
       return 0;
     let maxVol = 0;
     let maxPrice = 0;
-    for (let i = 0; i < prices.length; i++) {
+    for (const [i, price] of prices.entries()) {
       const v = volumes[i];
-      if (v === null || !Number.isFinite(v) || !(v > maxVol)) continue;
+      if (typeof v !== "number" || !Number.isFinite(v) || !(v > maxVol))
+        continue;
       maxVol = v;
-      const p = prices[i];
-      maxPrice = p !== null && Number.isFinite(p) ? p : 0;
+      const p = price;
+      maxPrice = p != null && Number.isFinite(p) ? p : 0;
     }
     return finiteOut(maxPrice);
   }
@@ -5477,8 +5477,8 @@ export class TaEngine {
     if (minP === maxP) return minP;
     const bucket = (maxP - minP) / lv;
     const buckets = new Array<number>(lv).fill(0);
-    for (let k = 0; k < prices.length; k++) {
-      let idx = Math.trunc((prices[k]! - minP) / bucket);
+    for (const [k, price] of prices.entries()) {
+      let idx = Math.trunc((price - minP) / bucket);
       if (idx > lv - 1) idx = lv - 1;
       if (idx < 0) idx = 0;
       buckets[idx] = (buckets[idx] ?? 0) + vols[k]!;

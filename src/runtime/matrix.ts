@@ -97,8 +97,8 @@ function modeOf(values: readonly unknown[]): unknown {
     const key =
       typeof raw === "number" && !Number.isFinite(raw) ? null : (raw ?? null);
     let idx = -1;
-    for (let i = 0; i < keys.length; i++) {
-      if (keys[i] === key) {
+    for (const [i, k] of keys.entries()) {
+      if (k === key) {
         idx = i;
         break;
       }
@@ -172,7 +172,7 @@ function compareSortKeys(a: unknown, b: unknown): number {
 
 function cloneGrid(src: number[][]): number[][] {
   const out: number[][] = [];
-  for (let i = 0; i < src.length; i++) out.push(src[i]!.slice());
+  for (const row of src) out.push(row.slice());
   return out;
 }
 
@@ -297,15 +297,15 @@ function toHessenberg(H: number[][]): void {
     for (let i = 0; i < hv.length; i++) hv[i]! /= vnorm;
     for (let j = k; j < n; j++) {
       let dot = 0;
-      for (let i = 0; i < hv.length; i++) dot += hv[i]! * H[k + 1 + i]![j]!;
+      for (const [i, h] of hv.entries()) dot += h * H[k + 1 + i]![j]!;
       dot *= 2;
-      for (let i = 0; i < hv.length; i++) H[k + 1 + i]![j]! -= dot * hv[i]!;
+      for (const [i, h] of hv.entries()) H[k + 1 + i]![j]! -= dot * h;
     }
     for (let i = 0; i < n; i++) {
       let dot = 0;
-      for (let j = 0; j < hv.length; j++) dot += H[i]![k + 1 + j]! * hv[j]!;
+      for (const [j, h] of hv.entries()) dot += H[i]![k + 1 + j]! * h;
       dot *= 2;
-      for (let j = 0; j < hv.length; j++) H[i]![k + 1 + j]! -= dot * hv[j]!;
+      for (const [j, h] of hv.entries()) H[i]![k + 1 + j]! -= dot * h;
     }
     H[k + 1]![k] = -sigma;
     for (let i = k + 2; i < n; i++) H[i]![k] = 0;

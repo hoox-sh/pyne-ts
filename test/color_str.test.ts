@@ -147,12 +147,12 @@ describe("named colors", () => {
   });
 
   test("colorByName is case-insensitive and accepts color. prefix", () => {
-    expect(colorByName("red")).toEqual(COLOR_BY_NAME.red);
-    expect(colorByName("RED")).toEqual(COLOR_BY_NAME.red);
-    expect(colorByName("color.red")).toEqual(COLOR_BY_NAME.red);
-    expect(colorByName("COLOR.Lime")).toEqual(COLOR_BY_NAME.lime);
-    expect(colorByName("  color.navy  ")).toEqual(COLOR_BY_NAME.navy);
-    expect(colorByName("grey")).toEqual(COLOR_BY_NAME.gray);
+    expect(colorByName("red")).toEqual(COLOR_BY_NAME.red!);
+    expect(colorByName("RED")).toEqual(COLOR_BY_NAME.red!);
+    expect(colorByName("color.red")).toEqual(COLOR_BY_NAME.red!);
+    expect(colorByName("COLOR.Lime")).toEqual(COLOR_BY_NAME.lime!);
+    expect(colorByName("  color.navy  ")).toEqual(COLOR_BY_NAME.navy!);
+    expect(colorByName("grey")).toEqual(COLOR_BY_NAME.gray!);
     expect(colorByName("not-a-color")).toBeNull();
     expect(colorByName("color.")).toBeNull();
   });

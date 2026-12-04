@@ -72,10 +72,10 @@ export type ASTKind =
 
 export interface AST {
   readonly kind: ASTKind;
-  lineno?: number;
-  col_offset?: number;
-  end_lineno?: number | null;
-  end_col_offset?: number | null;
+  lineno?: number | undefined;
+  col_offset?: number | undefined;
+  end_lineno?: number | null | undefined;
+  end_col_offset?: number | null | undefined;
 }
 
 export interface Script extends AST {

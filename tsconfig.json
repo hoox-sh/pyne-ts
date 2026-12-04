@@ -16,6 +16,19 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    // Shelved 2026-12-04 (verified 2026-12-04): exactOptionalPropertyTypes,
+    // noUnusedLocals, noUnusedParameters are blocked solely by src/generated
+    // (ANTLR output, off-limits to hand-edit). Measured: exactOptionalPropertyTypes
+    // -> 119 errors, all TS2412 (`this.parser = parser` in generated rule ctors);
+    // noUnusedLocals -> 16 errors (TS6133/TS6196 in PinescriptParser/Lexer.ts);
+    // noUnusedParameters -> 7 errors (unused `localctx` params in PinescriptParser.ts).
+    // Non-generated code is clean for all three (0 errors each) after source-side
+    // `| undefined` widening. Re-enable only when ANTLR output changes or the
+    // generated files leave the TS program.
     "rootDir": "."
   },
   "include": ["src/**/*", "scripts/**/*", "test/**/*"],

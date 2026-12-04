@@ -12,7 +12,7 @@ import {
   type ProviderBar,
 } from "../src/runtime/provider.ts";
 
-const SAMPLE: ProviderBar[] = [
+const SAMPLE: [ProviderBar, ProviderBar, ProviderBar] = [
   { time: 1, open: 10, high: 12, low: 9, close: 11, volume: 100 },
   { time: 2, open: 11, high: 13, low: 10, close: 12, volume: 110 },
   { time: 3, open: 12, high: 14, low: 11, close: 13, volume: 120 },
@@ -307,7 +307,12 @@ describe("JsonBarProvider", () => {
 
   test("url builder receives symbol/timeframe/limit", async () => {
     let seen:
-      { symbol: string; timeframe?: string | null; limit?: number } | undefined;
+      | {
+          symbol: string;
+          timeframe?: string | null | undefined;
+          limit?: number | undefined;
+        }
+      | undefined;
     const p = new JsonBarProvider({
       url: (opts) => {
         seen = opts;

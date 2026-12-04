@@ -313,17 +313,17 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return results;
   }
 
-  visitStart_script = (ctx: Start_scriptContext): unknown => {
+  override visitStart_script = (ctx: Start_scriptContext): unknown => {
     const stmts = ctx.statements();
     const body = stmts ? (this.visit(stmts) as stmt[]) : [];
     return script(body);
   };
 
-  visitStart_expression = (ctx: Start_expressionContext): unknown => {
+  override visitStart_expression = (ctx: Start_expressionContext): unknown => {
     return expression(this.visit(ctx.expression()) as expr);
   };
 
-  visitStatements = (ctx: StatementsContext): unknown => {
+  override visitStatements = (ctx: StatementsContext): unknown => {
     const out: stmt[] = [];
     for (const stmtCtx of ctx.statement_list()) {
       const visited = unwrap(this.visit(stmtCtx)) as stmt[] | stmt | undefined;
@@ -333,7 +333,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return out;
   };
 
-  visitStatement = (ctx: StatementContext): unknown => {
+  override visitStatement = (ctx: StatementContext): unknown => {
     const comp = ctx.compound_statement();
     const simp = ctx.simple_statements();
     const trail = ctx.trailing_structure_statements();
@@ -343,17 +343,21 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return [];
   };
 
-  visitSimple_statements = (ctx: Simple_statementsContext): unknown => {
+  override visitSimple_statements = (
+    ctx: Simple_statementsContext,
+  ): unknown => {
     return ctx.simple_statement_list().map((s) => this.visit(s));
   };
 
-  visitExpression_statement = (ctx: Expression_statementContext): unknown => {
+  override visitExpression_statement = (
+    ctx: Expression_statementContext,
+  ): unknown => {
     const node = exprStmt(this.visit(ctx.expression()) as expr);
     loc(node, ctx);
     return node;
   };
 
-  visitConditional_expression = (
+  override visitConditional_expression = (
     ctx: Conditional_expressionContext,
   ): unknown => {
     const test = this.visit(ctx.disjunction_expression()) as expr;
@@ -367,7 +371,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return test;
   };
 
-  visitDisjunction_expression = (
+  override visitDisjunction_expression = (
     ctx: Disjunction_expressionContext,
   ): unknown => {
     const exprs = ctx.conjunction_expression_list() ?? [];
@@ -377,10 +381,15 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
       loc(node, ctx);
       return node;
     }
-    return this.visit(exprs[0]);
+    const [onlyOperand] = exprs;
+    if (onlyOperand === undefined) {
+      // Grammar guarantees >= 1 operand; defensive, not a semantic path.
+      throw new Error("empty conjunction expression list");
+    }
+    return this.visit(onlyOperand);
   };
 
-  visitConjunction_expression = (
+  override visitConjunction_expression = (
     ctx: Conjunction_expressionContext,
   ): unknown => {
     const exprs = ctx.bitwise_or_expression_list() ?? [];
@@ -390,10 +399,17 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
       loc(node, ctx);
       return node;
     }
-    return this.visit(exprs[0]);
+    const [onlyOperand] = exprs;
+    if (onlyOperand === undefined) {
+      // Grammar guarantees >= 1 operand; defensive, not a semantic path.
+      throw new Error("empty bitwise-or expression list");
+    }
+    return this.visit(onlyOperand);
   };
 
-  visitBitwise_or_expression = (ctx: Bitwise_or_expressionContext): unknown => {
+  override visitBitwise_or_expression = (
+    ctx: Bitwise_or_expressionContext,
+  ): unknown => {
     if (hasTerminal(ctx.PIPE())) {
       const node = binOp(
         this.visit(ctx.bitwise_or_expression()) as expr,
@@ -406,7 +422,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return this.visit(ctx.bitwise_xor_expression());
   };
 
-  visitBitwise_xor_expression = (
+  override visitBitwise_xor_expression = (
     ctx: Bitwise_xor_expressionContext,
   ): unknown => {
     if (hasTerminal(ctx.CARET())) {
@@ -421,7 +437,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return this.visit(ctx.bitwise_and_expression());
   };
 
-  visitBitwise_and_expression = (
+  override visitBitwise_and_expression = (
     ctx: Bitwise_and_expressionContext,
   ): unknown => {
     if (hasTerminal(ctx.AMP())) {
@@ -436,13 +452,13 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return this.visit(ctx.equality_expression());
   };
 
-  visitShift_op = (ctx: Shift_opContext): unknown => {
+  override visitShift_op = (ctx: Shift_opContext): unknown => {
     if (hasTerminal(ctx.LSHIFT())) return LShift;
     if (hasTerminal(ctx.RSHIFT())) return RShift;
     return LShift;
   };
 
-  visitShift_expression = (ctx: Shift_expressionContext): unknown => {
+  override visitShift_expression = (ctx: Shift_expressionContext): unknown => {
     if (isRuleCtx(ctx.shift_op())) {
       const node = binOp(
         this.visit(ctx.shift_expression()) as expr,
@@ -455,7 +471,9 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return this.visit(ctx.additive_expression());
   };
 
-  visitAdditive_expression = (ctx: Additive_expressionContext): unknown => {
+  override visitAdditive_expression = (
+    ctx: Additive_expressionContext,
+  ): unknown => {
     if (ctx.additive_op()) {
       const node = binOp(
         this.visit(ctx.additive_expression()) as expr,
@@ -468,13 +486,13 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return this.visit(ctx.multiplicative_expression());
   };
 
-  visitAdditive_op = (ctx: Additive_opContext): unknown => {
+  override visitAdditive_op = (ctx: Additive_opContext): unknown => {
     if (ctx.PLUS()) return Add;
     if (ctx.MINUS()) return Sub;
     return Add;
   };
 
-  visitMultiplicative_expression = (
+  override visitMultiplicative_expression = (
     ctx: Multiplicative_expressionContext,
   ): unknown => {
     if (ctx.multiplicative_op()) {
@@ -489,14 +507,16 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return this.visit(ctx.unary_expression());
   };
 
-  visitMultiplicative_op = (ctx: Multiplicative_opContext): unknown => {
+  override visitMultiplicative_op = (
+    ctx: Multiplicative_opContext,
+  ): unknown => {
     if (ctx.STAR()) return Mult;
     if (ctx.SLASH()) return Div;
     if (ctx.PERCENT()) return Mod;
     return Mult;
   };
 
-  visitUnary_expression = (ctx: Unary_expressionContext): unknown => {
+  override visitUnary_expression = (ctx: Unary_expressionContext): unknown => {
     if (ctx.unary_op()) {
       const node = unaryOp(
         this.visit(ctx.unary_op()) as unary_op,
@@ -508,7 +528,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return this.visit(ctx.primary_expression());
   };
 
-  visitUnary_op = (ctx: Unary_opContext): unknown => {
+  override visitUnary_op = (ctx: Unary_opContext): unknown => {
     if (ctx.NOT()) return NotOp;
     if (ctx.PLUS()) return UAdd;
     if (ctx.MINUS()) return USub;
@@ -516,7 +536,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return UAdd;
   };
 
-  visitPrimary_expression_call = (
+  override visitPrimary_expression_call = (
     ctx: Primary_expression_callContext,
   ): unknown => {
     let func = this.visit(ctx.primary_expression()) as expr;
@@ -543,7 +563,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitPrimary_expression_attribute = (
+  override visitPrimary_expression_attribute = (
     ctx: Primary_expression_attributeContext,
   ): unknown => {
     const value = this.visit(ctx.primary_expression()) as expr;
@@ -553,7 +573,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitPrimary_expression_subscript = (
+  override visitPrimary_expression_subscript = (
     ctx: Primary_expression_subscriptContext,
   ): unknown => {
     const value = this.visit(ctx.primary_expression()) as expr;
@@ -563,11 +583,13 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitArgument_list = (ctx: Argument_listContext): unknown => {
+  override visitArgument_list = (ctx: Argument_listContext): unknown => {
     return ctx.argument_definition_list().map((a) => this.visit(a));
   };
 
-  visitArgument_definition = (ctx: Argument_definitionContext): unknown => {
+  override visitArgument_definition = (
+    ctx: Argument_definitionContext,
+  ): unknown => {
     const store = ctx.name_store();
     let nameId: string | null = null;
     // Grammar: `(name_store EQUAL)? expression`. antlr4-js `name_store()`
@@ -586,7 +608,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitSubscript_slice = (ctx: Subscript_sliceContext): unknown => {
+  override visitSubscript_slice = (ctx: Subscript_sliceContext): unknown => {
     const items = ctx.expression_list().map((e) => this.visit(e) as expr);
     if (items.length <= 1) return items[0];
     const node = tupleExpr(items, Load);
@@ -594,7 +616,9 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitLiteral_expression = (ctx: Literal_expressionContext): unknown => {
+  override visitLiteral_expression = (
+    ctx: Literal_expressionContext,
+  ): unknown => {
     const child = ctx.getChild(0);
     const value = this.visit(child);
     const node = constant(value);
@@ -603,45 +627,47 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitLiteral_number = (ctx: Literal_numberContext): unknown => {
+  override visitLiteral_number = (ctx: Literal_numberContext): unknown => {
     return parseNumberLiteral(ctx.getText());
   };
 
-  visitLiteral_string = (ctx: Literal_stringContext): unknown => {
+  override visitLiteral_string = (ctx: Literal_stringContext): unknown => {
     return parseStringLiteral(ctx.getText());
   };
 
-  visitLiteral_bool = (ctx: Literal_boolContext): unknown => {
+  override visitLiteral_bool = (ctx: Literal_boolContext): unknown => {
     if (ctx.TRUE()) return true;
     if (ctx.FALSE()) return false;
     return false;
   };
 
-  visitLiteral_color = (ctx: Literal_colorContext): unknown => {
+  override visitLiteral_color = (ctx: Literal_colorContext): unknown => {
     return ctx.getText();
   };
 
-  visitName = (ctx: NameContext): unknown => {
+  override visitName = (ctx: NameContext): unknown => {
     return ctx.getText();
   };
 
-  visitName_load = (ctx: Name_loadContext): unknown => {
+  override visitName_load = (ctx: Name_loadContext): unknown => {
     const node = name(ctx.name().getText(), Load);
     loc(node, ctx);
     return node;
   };
 
-  visitName_store = (ctx: Name_storeContext): unknown => {
+  override visitName_store = (ctx: Name_storeContext): unknown => {
     const node = name(ctx.name().getText(), Store);
     loc(node, ctx);
     return node;
   };
 
-  visitGrouped_expression = (ctx: Grouped_expressionContext): unknown => {
+  override visitGrouped_expression = (
+    ctx: Grouped_expressionContext,
+  ): unknown => {
     return this.visit(ctx.expression());
   };
 
-  visitTuple_expression = (ctx: Tuple_expressionContext): unknown => {
+  override visitTuple_expression = (ctx: Tuple_expressionContext): unknown => {
     const elts = (ctx.expression_list() ?? []).map(
       (e) => this.visit(e) as expr,
     );
@@ -650,7 +676,9 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitType_specification = (ctx: Type_specificationContext): unknown => {
+  override visitType_specification = (
+    ctx: Type_specificationContext,
+  ): unknown => {
     let typeSpec = this.visit(ctx.attributed_type_name()) as expr;
     const tempSpec = ctx.template_spec_suffix();
     if (isRuleCtx(tempSpec)) {
@@ -683,7 +711,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return typeSpec;
   };
 
-  visitType_qualifier = (ctx: Type_qualifierContext): unknown => {
+  override visitType_qualifier = (ctx: Type_qualifierContext): unknown => {
     if (hasTerminal(ctx.CONST())) return Const;
     if (hasTerminal(ctx.INPUT())) return Input;
     if (hasTerminal(ctx.SIMPLE())) return Simple;
@@ -691,13 +719,17 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return undefined;
   };
 
-  visitTemplate_spec_suffix = (ctx: Template_spec_suffixContext): unknown => {
+  override visitTemplate_spec_suffix = (
+    ctx: Template_spec_suffixContext,
+  ): unknown => {
     const argsCtx = ctx.type_argument_list();
     if (!isRuleCtx(argsCtx)) return null;
     return this.visit(argsCtx);
   };
 
-  visitType_argument_list = (ctx: Type_argument_listContext): unknown => {
+  override visitType_argument_list = (
+    ctx: Type_argument_listContext,
+  ): unknown => {
     const args = (ctx.type_specification_list() ?? []).map(
       (a) => this.visit(a) as expr,
     );
@@ -707,7 +739,9 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitAttributed_type_name = (ctx: Attributed_type_nameContext): unknown => {
+  override visitAttributed_type_name = (
+    ctx: Attributed_type_nameContext,
+  ): unknown => {
     const names = (ctx.name_load_list() ?? []).map(
       (n) => this.visit(n) as Name,
     );
@@ -725,7 +759,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return ident;
   };
 
-  visitSimple_name_initialization = (
+  override visitSimple_name_initialization = (
     ctx: Simple_name_initializationContext,
   ): unknown => {
     const node = this.visit(ctx.variable_declaration()) as Assign;
@@ -735,7 +769,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitCompound_name_initialization = (
+  override visitCompound_name_initialization = (
     ctx: Compound_name_initializationContext,
   ): unknown => {
     const node = this.visit(ctx.variable_declaration()) as Assign;
@@ -746,7 +780,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitCompound_tuple_initialization = (
+  override visitCompound_tuple_initialization = (
     ctx: Compound_tuple_initializationContext,
   ): unknown => {
     const target = this.visit(ctx.tuple_declaration()) as expr;
@@ -756,7 +790,9 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitCompound_reassignment = (ctx: Compound_reassignmentContext): unknown => {
+  override visitCompound_reassignment = (
+    ctx: Compound_reassignmentContext,
+  ): unknown => {
     const target = setStoreCtx(this.visit(ctx.primary_expression()) as expr);
     const value = this.visit(ctx.structure_expression()) as expr;
     const node = reAssign(target, value);
@@ -764,11 +800,13 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitStructure_expression = (ctx: Structure_expressionContext): unknown => {
+  override visitStructure_expression = (
+    ctx: Structure_expressionContext,
+  ): unknown => {
     return this.visit(ctx.value_structure());
   };
 
-  visitTrailing_structure_statements = (
+  override visitTrailing_structure_statements = (
     ctx: Trailing_structure_statementsContext,
   ): unknown => {
     const stmts: stmt[] = [];
@@ -786,7 +824,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return stmts;
   };
 
-  visitSimple_tuple_initialization = (
+  override visitSimple_tuple_initialization = (
     ctx: Simple_tuple_initializationContext,
   ): unknown => {
     const target = this.visit(ctx.tuple_declaration()) as expr;
@@ -796,7 +834,9 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitSimple_augassignment = (ctx: Simple_augassignmentContext): unknown => {
+  override visitSimple_augassignment = (
+    ctx: Simple_augassignmentContext,
+  ): unknown => {
     const target = setStoreCtx(this.visit(ctx.primary_expression()) as expr);
     const op = this.visit(ctx.augassign_op()) as operator;
     const value = this.visit(ctx.expression()) as expr;
@@ -805,7 +845,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitCompound_augassignment = (
+  override visitCompound_augassignment = (
     ctx: Compound_augassignmentContext,
   ): unknown => {
     const target = setStoreCtx(this.visit(ctx.primary_expression()) as expr);
@@ -816,7 +856,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitAugassign_op = (ctx: Augassign_opContext): unknown => {
+  override visitAugassign_op = (ctx: Augassign_opContext): unknown => {
     if (hasTerminal(ctx.STAREQUAL())) return Mult;
     if (hasTerminal(ctx.SLASHEQUAL())) return Div;
     if (hasTerminal(ctx.PERCENTEQUAL())) return Mod;
@@ -825,7 +865,9 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return Add;
   };
 
-  visitSimple_reassignment = (ctx: Simple_reassignmentContext): unknown => {
+  override visitSimple_reassignment = (
+    ctx: Simple_reassignmentContext,
+  ): unknown => {
     const attr = ctx.assignment_target_attribute();
     const sub = ctx.assignment_target_subscript();
     let target: expr;
@@ -842,7 +884,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitAssignment_target_attribute = (
+  override visitAssignment_target_attribute = (
     ctx: Assignment_target_attributeContext,
   ): unknown => {
     const value = this.visit(ctx.primary_expression()) as expr;
@@ -852,7 +894,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitAssignment_target_subscript = (
+  override visitAssignment_target_subscript = (
     ctx: Assignment_target_subscriptContext,
   ): unknown => {
     const value = this.visit(ctx.primary_expression()) as expr;
@@ -862,7 +904,9 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitVariable_declaration = (ctx: Variable_declarationContext): unknown => {
+  override visitVariable_declaration = (
+    ctx: Variable_declarationContext,
+  ): unknown => {
     const target = this.visit(ctx.name_store()) as expr;
     const typeCtx = ctx.type_specification();
     const modeCtx = ctx.declaration_mode();
@@ -877,20 +921,24 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitTuple_declaration = (ctx: Tuple_declarationContext): unknown => {
+  override visitTuple_declaration = (
+    ctx: Tuple_declarationContext,
+  ): unknown => {
     const elts = ctx.name_store_list().map((n) => this.visit(n) as expr);
     const node = tupleExpr(elts, Store);
     loc(node, ctx);
     return node;
   };
 
-  visitDeclaration_mode = (ctx: Declaration_modeContext): unknown => {
+  override visitDeclaration_mode = (ctx: Declaration_modeContext): unknown => {
     if (hasTerminal(ctx.VARIP())) return VarIp;
     if (hasTerminal(ctx.VAR())) return Var;
     return undefined;
   };
 
-  visitFunction_declaration = (ctx: Function_declarationContext): unknown => {
+  override visitFunction_declaration = (
+    ctx: Function_declarationContext,
+  ): unknown => {
     const fname = this.visit(ctx.name()) as string;
     const argsCtx = ctx.parameter_list();
     const args = isRuleCtx(argsCtx) ? asParamList(this.visit(argsCtx)) : [];
@@ -905,11 +953,13 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitParameter_list = (ctx: Parameter_listContext): unknown => {
+  override visitParameter_list = (ctx: Parameter_listContext): unknown => {
     return ctx.parameter_definition_list().map((p) => this.visit(p));
   };
 
-  visitParameter_definition = (ctx: Parameter_definitionContext): unknown => {
+  override visitParameter_definition = (
+    ctx: Parameter_definitionContext,
+  ): unknown => {
     const nameNode = this.visit(ctx.name_store()) as ReturnType<typeof name>;
     const defaultCtx = ctx.expression();
     const typeCtx = ctx.type_specification();
@@ -924,7 +974,9 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitMethod_declaration = (ctx: Method_declarationContext): unknown => {
+  override visitMethod_declaration = (
+    ctx: Method_declarationContext,
+  ): unknown => {
     const fname = this.visit(ctx.name()) as string;
     const argsCtx = ctx.method_parameter_list();
     const args = isRuleCtx(argsCtx) ? asParamList(this.visit(argsCtx)) : [];
@@ -939,11 +991,13 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitMethod_parameter_list = (ctx: Method_parameter_listContext): unknown => {
+  override visitMethod_parameter_list = (
+    ctx: Method_parameter_listContext,
+  ): unknown => {
     return ctx.method_parameter_definition_list().map((p) => this.visit(p));
   };
 
-  visitMethod_parameter_definition = (
+  override visitMethod_parameter_definition = (
     ctx: Method_parameter_definitionContext,
   ): unknown => {
     const typeCtx = ctx.type_specification();
@@ -958,7 +1012,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return this.visit(ctx.parameter_definition());
   };
 
-  visitType_declaration = (ctx: Type_declarationContext): unknown => {
+  override visitType_declaration = (ctx: Type_declarationContext): unknown => {
     const tname = this.visit(ctx.name()) as string;
     const body = asStmtList(this.visit(ctx.field_definitions()));
     const exported = hasTerminal(ctx.EXPORT()) ? 1 : 0;
@@ -967,7 +1021,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitEnum_declaration = (ctx: Enum_declarationContext): unknown => {
+  override visitEnum_declaration = (ctx: Enum_declarationContext): unknown => {
     const ename = this.visit(ctx.name()) as string;
     const body = asStmtList(this.visit(ctx.enum_definitions()));
     const exported = hasTerminal(ctx.EXPORT()) ? 1 : 0;
@@ -976,11 +1030,13 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitField_definitions = (ctx: Field_definitionsContext): unknown => {
+  override visitField_definitions = (
+    ctx: Field_definitionsContext,
+  ): unknown => {
     return ctx.field_definition_list().map((d) => this.visit(d));
   };
 
-  visitField_definition = (ctx: Field_definitionContext): unknown => {
+  override visitField_definition = (ctx: Field_definitionContext): unknown => {
     const target = this.visit(ctx.name_store()) as expr;
     const valueCtx = ctx.expression();
     const typeCtx = ctx.type_specification();
@@ -996,11 +1052,11 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitEnum_definitions = (ctx: Enum_definitionsContext): unknown => {
+  override visitEnum_definitions = (ctx: Enum_definitionsContext): unknown => {
     return ctx.enum_definition_list().map((d) => this.visit(d));
   };
 
-  visitEnum_definition = (ctx: Enum_definitionContext): unknown => {
+  override visitEnum_definition = (ctx: Enum_definitionContext): unknown => {
     const target = this.visit(ctx.name_store()) as expr;
     const valueCtx = ctx.expression();
     const value = isRuleCtx(valueCtx)
@@ -1011,13 +1067,15 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitStructure_statement = (ctx: Structure_statementContext): unknown => {
+  override visitStructure_statement = (
+    ctx: Structure_statementContext,
+  ): unknown => {
     const node = exprStmt(this.visit(ctx.structure()) as expr);
     loc(node, ctx);
     return node;
   };
 
-  visitIf_structure = (ctx: If_structureContext): unknown => {
+  override visitIf_structure = (ctx: If_structureContext): unknown => {
     const test = this.visit(ctx.expression()) as expr;
     const body = asStmtList(this.visit(ctx.local_block()));
     const tail = ctx.if_tail();
@@ -1027,7 +1085,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitFor_structure = (ctx: For_structureContext): unknown => {
+  override visitFor_structure = (ctx: For_structureContext): unknown => {
     const to = ctx.for_structure_to();
     if (isRuleCtx(to)) return this.visit(to);
     const inn = ctx.for_structure_in();
@@ -1035,13 +1093,13 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return this.visitChildren(ctx);
   };
 
-  visitFor_iterator = (ctx: For_iteratorContext): unknown => {
+  override visitFor_iterator = (ctx: For_iteratorContext): unknown => {
     const tup = ctx.tuple_declaration();
     if (isRuleCtx(tup)) return this.visit(tup);
     return this.visit(ctx.name_store());
   };
 
-  visitFor_structure_to = (ctx: For_structure_toContext): unknown => {
+  override visitFor_structure_to = (ctx: For_structure_toContext): unknown => {
     const target = this.visit(ctx.for_iterator()) as expr;
     const start = this.visit(ctx.expression(0)) as expr;
     const end = this.visit(ctx.expression(1)) as expr;
@@ -1055,7 +1113,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitFor_structure_in = (ctx: For_structure_inContext): unknown => {
+  override visitFor_structure_in = (ctx: For_structure_inContext): unknown => {
     const target = this.visit(ctx.for_iterator()) as expr;
     const iterable = this.visit(ctx.expression()) as expr;
     const body = asStmtList(this.visit(ctx.local_block()));
@@ -1064,7 +1122,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitWhile_structure = (ctx: While_structureContext): unknown => {
+  override visitWhile_structure = (ctx: While_structureContext): unknown => {
     const test = this.visit(ctx.expression()) as expr;
     const body = asStmtList(this.visit(ctx.local_block()));
     const node = whileExpr(test, body);
@@ -1072,7 +1130,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitOnce_structure = (ctx: Once_structureContext): unknown => {
+  override visitOnce_structure = (ctx: Once_structureContext): unknown => {
     const testCtx = ctx.expression();
     const test = isRuleCtx(testCtx)
       ? ((this.visit(testCtx) as expr | undefined) ?? null)
@@ -1083,7 +1141,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitSwitch_structure = (ctx: Switch_structureContext): unknown => {
+  override visitSwitch_structure = (ctx: Switch_structureContext): unknown => {
     const cases = asCaseList(this.visit(ctx.switch_cases()));
     const subjectCtx = ctx.expression();
     const subject = isRuleCtx(subjectCtx)
@@ -1094,17 +1152,19 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitSwitch_cases = (ctx: Switch_casesContext): unknown => {
+  override visitSwitch_cases = (ctx: Switch_casesContext): unknown => {
     return (ctx.switch_case_list() ?? []).map((c) => this.visit(c));
   };
 
-  visitSwitch_case = (ctx: Switch_caseContext): unknown => {
+  override visitSwitch_case = (ctx: Switch_caseContext): unknown => {
     const patternCase = ctx.switch_pattern_case();
     if (isRuleCtx(patternCase)) return this.visit(patternCase);
     return this.visit(ctx.switch_default_case());
   };
 
-  visitSwitch_pattern_case = (ctx: Switch_pattern_caseContext): unknown => {
+  override visitSwitch_pattern_case = (
+    ctx: Switch_pattern_caseContext,
+  ): unknown => {
     const body = asStmtList(this.visit(ctx.local_block()));
     const patsCtx = ctx.switch_patterns();
     const exprs = isRuleCtx(patsCtx)
@@ -1121,14 +1181,16 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitSwitch_default_case = (ctx: Switch_default_caseContext): unknown => {
+  override visitSwitch_default_case = (
+    ctx: Switch_default_caseContext,
+  ): unknown => {
     const body = asStmtList(this.visit(ctx.local_block()));
     const node = caseNode(body, null);
     loc(node, ctx);
     return node;
   };
 
-  visitElif_structure = (ctx: Elif_structureContext): unknown => {
+  override visitElif_structure = (ctx: Elif_structureContext): unknown => {
     const test = this.visit(ctx.expression()) as expr;
     const body = asStmtList(this.visit(ctx.local_block()));
     const tail = ctx.if_tail();
@@ -1140,7 +1202,7 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return [wrapped];
   };
 
-  visitIf_tail = (ctx: If_tailContext): unknown => {
+  override visitIf_tail = (ctx: If_tailContext): unknown => {
     const elif = ctx.elif_structure();
     if (isRuleCtx(elif)) return this.visit(elif);
     const els = ctx.else_block();
@@ -1148,11 +1210,11 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return [];
   };
 
-  visitElse_block = (ctx: Else_blockContext): unknown => {
+  override visitElse_block = (ctx: Else_blockContext): unknown => {
     return this.visit(ctx.local_block());
   };
 
-  visitLocal_block = (ctx: Local_blockContext): unknown => {
+  override visitLocal_block = (ctx: Local_blockContext): unknown => {
     const indented = ctx.indented_local_block();
     if (isRuleCtx(indented)) return this.visit(indented);
     const inline = ctx.inline_local_block();
@@ -1160,15 +1222,21 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return [];
   };
 
-  visitIndented_local_block = (ctx: Indented_local_blockContext): unknown => {
+  override visitIndented_local_block = (
+    ctx: Indented_local_blockContext,
+  ): unknown => {
     return this.visit(ctx.statements());
   };
 
-  visitInline_local_block = (ctx: Inline_local_blockContext): unknown => {
+  override visitInline_local_block = (
+    ctx: Inline_local_blockContext,
+  ): unknown => {
     return asStmtList(this.visit(ctx.statement()));
   };
 
-  visitEquality_expression = (ctx: Equality_expressionContext): unknown => {
+  override visitEquality_expression = (
+    ctx: Equality_expressionContext,
+  ): unknown => {
     const left = this.visit(ctx.inequality_expression()) as expr;
     const pairs = ctx.equality_trailing_pair_list() ?? [];
     if (pairs.length === 0) return left;
@@ -1184,17 +1252,21 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitEqual_trailing_pair = (ctx: Equal_trailing_pairContext): unknown => {
+  override visitEqual_trailing_pair = (
+    ctx: Equal_trailing_pairContext,
+  ): unknown => {
     return [Eq, this.visit(ctx.inequality_expression())];
   };
 
-  visitNot_equal_trailing_pair = (
+  override visitNot_equal_trailing_pair = (
     ctx: Not_equal_trailing_pairContext,
   ): unknown => {
     return [NotEq, this.visit(ctx.inequality_expression())];
   };
 
-  visitInequality_expression = (ctx: Inequality_expressionContext): unknown => {
+  override visitInequality_expression = (
+    ctx: Inequality_expressionContext,
+  ): unknown => {
     const left = this.visit(ctx.shift_expression()) as expr;
     const pairs = ctx.inequality_trailing_pair_list() ?? [];
     if (pairs.length === 0) return left;
@@ -1210,43 +1282,45 @@ export class PinescriptASTBuilder extends PinescriptParserVisitor<unknown> {
     return node;
   };
 
-  visitLess_than_equal_trailing_pair = (
+  override visitLess_than_equal_trailing_pair = (
     ctx: Less_than_equal_trailing_pairContext,
   ): unknown => {
     return [LtE, this.visit(ctx.shift_expression())];
   };
 
-  visitLess_than_trailing_pair = (
+  override visitLess_than_trailing_pair = (
     ctx: Less_than_trailing_pairContext,
   ): unknown => {
     return [Lt, this.visit(ctx.shift_expression())];
   };
 
-  visitGreater_than_equal_trailing_pair = (
+  override visitGreater_than_equal_trailing_pair = (
     ctx: Greater_than_equal_trailing_pairContext,
   ): unknown => {
     return [GtE, this.visit(ctx.shift_expression())];
   };
 
-  visitGreater_than_trailing_pair = (
+  override visitGreater_than_trailing_pair = (
     ctx: Greater_than_trailing_pairContext,
   ): unknown => {
     return [Gt, this.visit(ctx.shift_expression())];
   };
 
-  visitBreak_statement = (ctx: Break_statementContext): unknown => {
+  override visitBreak_statement = (ctx: Break_statementContext): unknown => {
     const node = breakStmt();
     loc(node, ctx);
     return node;
   };
 
-  visitContinue_statement = (ctx: Continue_statementContext): unknown => {
+  override visitContinue_statement = (
+    ctx: Continue_statementContext,
+  ): unknown => {
     const node = continueStmt();
     loc(node, ctx);
     return node;
   };
 
-  visitImport_statement = (ctx: Import_statementContext): unknown => {
+  override visitImport_statement = (ctx: Import_statementContext): unknown => {
     const namespace = String(this.visit(ctx.name(0)) ?? "");
     const libName = String(this.visit(ctx.name(1)) ?? "");
     const versionRaw = this.visit(ctx.literal_number());

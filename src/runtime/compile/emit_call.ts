@@ -29,7 +29,6 @@ const HIGH = "high_arr[__bar_idx]";
 const LOW = "low_arr[__bar_idx]";
 const CLOSE = "close_arr[__bar_idx]";
 const VOL = "vol_arr[__bar_idx]";
-const OPEN = "open_arr[__bar_idx]";
 const CTX_EXPR = { high: HIGH, low: LOW, close: CLOSE, volume: VOL } as const;
 // Interpret's bare `ta.vwap` sources hlc3 = (h+l+c)/3, falling back to close
 // when any component is na — mirror that exactly on the compile side.
@@ -498,14 +497,6 @@ const BARE_SERIES_NAMES = new Set([
   "time_close",
 ]);
 
-function hasSeriesArg(args: CallArgs): boolean {
-  const isSeries = (n: expr): boolean =>
-    n.kind === "Name" && BARE_SERIES_NAMES.has(n.id);
-  return (
-    args.posNodes.some(isSeries) || Object.values(args.kwNodes).some(isSeries)
-  );
-}
-
 function isSeriesNode(n: expr | undefined): boolean {
   return n != null && n.kind === "Name" && BARE_SERIES_NAMES.has(n.id);
 }
@@ -609,13 +600,8 @@ function rawCell(expr: string): string {
   return `((__v) => (typeof __v === "number" ? (Number.isFinite(__v) ? __v : null) : __v))(${expr})`;
 }
 
-/** Cell or array/object (history-based TA args keep arrays intact). */
-function arrOrCell(expr: string): string {
-  return `((__v) => (__v != null && typeof __v === "object" ? __v : (__v == null ? null : typeof __v === "boolean" ? (__v ? 1 : 0) : (typeof __v === "number" && Number.isFinite(__v) ? __v : null))))(${expr})`;
-}
-
 /**
- * Interpret `wave10bList`: a Pine array becomes its cells; a scalar is a
+ * Interpret `evalSpecArg` `list` case: a Pine array becomes its cells; a scalar is a
  * one-element list. Bar-mode series stay one element.
  */
 function cellList(expr: string): string {
@@ -1626,8 +1612,7 @@ function packUserFuncArgs(
   if (formals == null || formals.length === 0) return args.pos.slice();
 
   const packed: string[] = [];
-  for (let i = 0; i < formals.length; i++) {
-    const formal = formals[i]!;
+  for (const [i, formal] of formals.entries()) {
     const fromPos = i < args.pos.length;
     const node = fromPos ? args.posNodes[i] : args.kwNodes[formal];
     const visited = fromPos ? args.pos[i]! : (args.kw[formal] ?? "null");

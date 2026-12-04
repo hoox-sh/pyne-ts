@@ -118,7 +118,7 @@ import { udtGet, udtNew, udtRegister, udtSet } from "./udt_runtime.ts";
 export type CompileHelperInputs = Record<string, number | string | boolean>;
 
 export type CompileHelperOpts = {
-  inputs?: CompileHelperInputs;
+  inputs?: CompileHelperInputs | undefined;
 };
 
 export function createCompileHelpers(opts?: CompileHelperOpts) {

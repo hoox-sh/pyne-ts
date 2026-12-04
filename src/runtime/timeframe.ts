@@ -292,7 +292,7 @@ function resolveZone(tz: unknown): ChangeZone {
   if (m) {
     const sign = m[1] === "+" ? 1 : -1;
     const hours = Number(m[2]);
-    const mins = Number(m[3] || m[4] || 0);
+    const mins = Number(m[3] ?? m[4] ?? 0);
     const off = sign * (hours * 60 + mins) * 60_000;
     if (!Number.isFinite(off) || Math.abs(off) >= 86_400_000) return { off: 0 };
     return { off };

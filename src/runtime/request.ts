@@ -18,8 +18,8 @@ import { finiteOrNull } from "./num.ts";
 export type Cell = number | null;
 
 export interface SecurityArgs {
-  symbol?: string | null;
-  timeframe?: string | null;
+  symbol?: string | null | undefined;
+  timeframe?: string | null | undefined;
   expression?: unknown;
 }
 

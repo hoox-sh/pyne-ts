@@ -23,10 +23,10 @@ export interface DrawingEvent {
 }
 
 export interface DrawingLimits {
-  max_lines_count?: number;
-  max_labels_count?: number;
-  max_boxes_count?: number;
-  max_polylines_count?: number;
+  max_lines_count?: number | undefined;
+  max_labels_count?: number | undefined;
+  max_boxes_count?: number | undefined;
+  max_polylines_count?: number | undefined;
 }
 
 const DEFAULT_DRAWING_LIMIT = 50;
@@ -139,8 +139,8 @@ export class DrawingBook {
   } {
     const items = this.items.map((e) => cloneValue(e) as DrawingEvent);
     const indexByEvent = new Map<DrawingEvent, number>();
-    for (let i = 0; i < this.items.length; i++) {
-      indexByEvent.set(this.items[i]!, i);
+    for (const [i, event] of this.items.entries()) {
+      indexByEvent.set(event, i);
     }
     const byId: Array<[number, number]> = [];
     for (const [id, e] of this.byId) {
@@ -871,7 +871,11 @@ export class DrawingBook {
   private push(
     kind: DrawingKind,
     bar: number,
-    opts?: { text?: string; extra?: Record<string, unknown>; cap?: number },
+    opts?: {
+      text?: string | undefined;
+      extra?: Record<string, unknown> | undefined;
+      cap?: number | undefined;
+    },
   ): number {
     const id = this.nextId++;
     const ev: DrawingEvent = { kind, bar: safeBar(bar) };

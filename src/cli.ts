@@ -124,10 +124,10 @@ type DrawingLike = {
 type AlertLike = DrawingLike;
 
 type RuntimeOut = RuntimeResult & {
-  events?: RuntimeEvent[];
-  drawings?: DrawingLike[];
-  fills?: RuntimeFill[];
-  alerts?: AlertLike[];
+  events?: RuntimeEvent[] | undefined;
+  drawings?: DrawingLike[] | undefined;
+  fills?: RuntimeFill[] | undefined;
+  alerts?: AlertLike[] | undefined;
 };
 
 const DUMP_RICH_MIN_LINES = 80;

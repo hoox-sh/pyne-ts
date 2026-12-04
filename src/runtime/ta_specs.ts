@@ -382,7 +382,7 @@ export type TaCallArgSpec =
       /** Runtime error message when the argument is absent. */
       readonly message: string;
       /** Compile fallback when the argument is absent (string literal value). */
-      readonly default?: string;
+      readonly default?: string | undefined;
     }
   | {
       readonly kind: "ignored";

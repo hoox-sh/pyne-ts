@@ -229,8 +229,8 @@ export class PineArray {
 
   /** `array.indexof` — miss is `-1` (Python `ArrayBuiltinsMixin`). */
   indexof(value: unknown): Cell {
-    for (let i = 0; i < this.cells.length; i++) {
-      if (Object.is(this.cells[i], value)) return i;
+    for (const [i, cell] of this.cells.entries()) {
+      if (Object.is(cell, value)) return i;
     }
     return -1;
   }
@@ -488,8 +488,7 @@ export class PineArray {
     const reverse = order === "desc";
     const nonNa: { key: unknown; idx: number }[] = [];
     const naIdx: number[] = [];
-    for (let i = 0; i < this.cells.length; i++) {
-      const v = this.cells[i];
+    for (const [i, v] of this.cells.entries()) {
       if (isSortNa(v)) {
         naIdx.push(i);
         continue;

@@ -9,15 +9,6 @@ import { describe, expect, test } from "bun:test";
 import { Runtime } from "../src/index.ts";
 import { waveBars as bars } from "./helpers/bars.ts";
 
-type Bar = {
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-  time: number;
-};
-
 const BARS = bars(40);
 
 function expectPlots(body: string): void {

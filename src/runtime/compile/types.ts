@@ -83,11 +83,9 @@ export interface EmitCtx {
   udtMethodNames: Set<string>;
   needsHeikinashi: boolean;
   importAliases: Set<string>;
-  getLibrary?: (
-    namespace: string,
-    name: string,
-    version: number,
-  ) => string | null;
+  getLibrary?:
+    | ((namespace: string, name: string, version: number) => string | null)
+    | undefined;
 }
 
 export interface EmitFns {
@@ -127,7 +125,7 @@ export interface CompiledScript {
     close: ArrayLike<number | null | undefined>,
     volume?: ArrayLike<number | null | undefined> | null,
     time?: ArrayLike<number | null | undefined> | null,
-    extras?: { inputs?: Record<string, number | string | boolean> },
+    extras?: { inputs?: Record<string, number | string | boolean> | undefined },
   ): Record<string, Array<number | null>>;
 }
 

@@ -28,9 +28,9 @@ function parseOk(src: string): boolean {
 }
 
 function asRecord(out: RuntimeResult): RuntimeResult & {
-  alerts?: unknown[];
-  drawings?: unknown[];
-  items?: unknown[];
+  alerts?: unknown[] | undefined;
+  drawings?: unknown[] | undefined;
+  items?: unknown[] | undefined;
 } {
   return out;
 }

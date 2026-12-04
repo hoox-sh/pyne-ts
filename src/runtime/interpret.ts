@@ -87,7 +87,7 @@ import {
   runtimeError,
   type LogRecord,
 } from "./log.ts";
-import { MemoryProvider, type BarProvider } from "./provider.ts";
+import type { BarProvider } from "./provider.ts";
 import {
   extractPrefix,
   TickerId,
@@ -270,13 +270,13 @@ export interface RuntimeOptions {
   /** Safety cap for for-to / for-in iterations per bar. */
   forCap?: number;
   /** Visit the last bar as a forming realtime bar (`barstate.isrealtime`). */
-  realtimeLastBar?: boolean;
+  realtimeLastBar?: boolean | undefined;
   /** Visits per realtime bar (Python `realtime_ticks`; >1 implies a last-bar window). */
-  realtimeTicks?: number;
+  realtimeTicks?: number | undefined;
   /** Size of the trailing realtime window (Python `realtime_bars`). */
-  realtimeBars?: number;
+  realtimeBars?: number | undefined;
   /** First bar index of the realtime window (Python `realtime_from_bar`). */
-  realtimeFromBar?: number | null;
+  realtimeFromBar?: number | null | undefined;
 }
 
 export interface RuntimeFill {
@@ -296,23 +296,25 @@ export interface RuntimeResult {
   script_name: string | null;
   script_type: string;
   mode: "interpret" | "compile";
-  auto_backend?: "interpret" | "compile";
-  compile_fallback_reason?: string;
-  events?: StrategyEvent[];
-  fills?: RuntimeFill[];
-  drawings?: DrawingEvent[];
-  logs?: LogRecord[];
+  auto_backend?: "interpret" | "compile" | undefined;
+  compile_fallback_reason?: string | undefined;
+  events?: StrategyEvent[] | undefined;
+  fills?: RuntimeFill[] | undefined;
+  drawings?: DrawingEvent[] | undefined;
+  logs?: LogRecord[] | undefined;
   /** Titled plot series as `{ data: [{ value, time? }] }` for host/stream consumers. */
-  plot_data?: Record<
-    string,
-    { data: Array<{ value: number | null; time?: number }> }
-  >;
+  plot_data?:
+    | Record<
+        string,
+        { data: Array<{ value: number | null; time?: number | undefined }> }
+      >
+    | undefined;
   /** Book-level strategy scalars when the script is a strategy (or any fills ran). */
-  strategy?: StrategySummary;
+  strategy?: StrategySummary | undefined;
   /** True when interpret stopped after `timeout_seconds`. */
-  timed_out?: boolean;
-  error?: string;
-  error_kind?: string;
+  timed_out?: boolean | undefined;
+  error?: string | undefined;
+  error_kind?: string | undefined;
 }
 
 /** Eval-only: Cell, tagged tuple/array, color, or strategy.long/short strings. */
@@ -499,32 +501,6 @@ MATH_DISPATCH.set("math.toradians", (node, env) =>
 MATH_DISPATCH.set("math.isfinite", (node, env) =>
   mathIsFinite(cellArg(node, env, 0, ["number", "x"])),
 );
-
-interface WhileNode {
-  kind: "While";
-  test: expr;
-  body: stmt[] | stmt | null;
-}
-
-interface CaseNode {
-  kind?: string;
-  pattern?: expr | null;
-  body: stmt[] | stmt | null;
-}
-
-interface SwitchNode {
-  kind: "Switch";
-  subject?: expr | null;
-  cases?: CaseNode[] | CaseNode | null;
-}
-
-interface BoolOpNode {
-  kind: "BoolOp";
-  op?: { kind?: string } | string | null;
-  values?: expr[] | null;
-  left?: expr;
-  right?: expr;
-}
 
 interface UdfDef {
   __udf: true;
@@ -1349,22 +1325,22 @@ function runBar(
     const snap =
       realtime && tick < env.tickCount - 1 ? snapshotTickState(env) : null;
     try {
-      for (let si = 0; si < body.length; si++) {
+      for (const [si, stmt] of body.entries()) {
         const decl = declPlan[si];
         if (decl) {
           if (env.scriptName == null) env.scriptName = decl.name;
           if (decl.kind === "strategy") {
             env.scriptType = "strategy";
-            applyStrategyDecl(body[si]!, env);
+            applyStrategyDecl(stmt, env);
           } else if (decl.kind === "library") {
             env.scriptType = "library";
-            applyDrawingDecl(body[si]!, env);
+            applyDrawingDecl(stmt, env);
           } else {
-            applyDrawingDecl(body[si]!, env);
+            applyDrawingDecl(stmt, env);
           }
           continue;
         }
-        execStmt(body[si]!, env);
+        execStmt(stmt, env);
       }
       if (i === 0 && env.scriptType === "library" && env.scriptName) {
         finalizeLibrary(env, env.scriptName);
@@ -2217,9 +2193,9 @@ function evalExpr(node: expr | undefined, env: Env): Value {
       return evalCall(node, env);
     case "Compare": {
       let left = evalExpr(node.left, env);
-      for (let i = 0; i < node.ops.length; i++) {
+      for (const [i, op] of node.ops.entries()) {
         const right = evalExpr(node.comparators[i], env);
-        const ok = cmp(left, node.ops[i]!.kind, right);
+        const ok = cmp(left, op.kind, right);
         if (ok == null) return NA;
         if (!ok) return 0;
         left = right;
@@ -3221,28 +3197,6 @@ function lenArg(node: Call, env: Env, index: number): number {
   return raw == null || !Number.isFinite(raw) ? 0 : raw;
 }
 
-function namedOrLen(
-  node: Call,
-  env: Env,
-  index: number,
-  names: string[],
-  fallback: number,
-): number {
-  const raw = unwrap(evalExpr(callArg(node.args, index, names), env));
-  return raw == null || !Number.isFinite(raw) ? fallback : raw;
-}
-
-function numArg(
-  node: Call,
-  env: Env,
-  index: number,
-  names: string[],
-  fallback: number,
-): number {
-  const raw = unwrap(evalExpr(callArg(node.args, index, names), env));
-  return raw == null || !Number.isFinite(raw) ? fallback : raw;
-}
-
 function unwrap(value: Value): Cell {
   if (value == null) return NA;
   // Python True/False (e.g. `barmerge.*`) coerce to 1/0 like compile's `num()`
@@ -3353,10 +3307,10 @@ function formatRunError(err: unknown): string {
 export function resolveRealtimeWindow(
   nBars: number,
   opts: {
-    realtimeLastBar?: boolean;
-    realtimeTicks?: number;
-    realtimeBars?: number;
-    realtimeFromBar?: number | null;
+    realtimeLastBar?: boolean | undefined;
+    realtimeTicks?: number | undefined;
+    realtimeBars?: number | undefined;
+    realtimeFromBar?: number | null | undefined;
   },
 ): { first: number | null; ticks: number } {
   const intOr = (v: number | undefined | null, fallback: number): number => {
@@ -4745,46 +4699,6 @@ function evalExtraTa(
         );
   }
 
-  // wave10a-start
-  const wave10aArg = (
-    index: number,
-    names: string[],
-    message: string,
-  ): expr => {
-    const arg = callArg(node.args, index, names);
-    if (arg == null) runtimeError(message);
-    return arg;
-  };
-
-  // wave10a-end
-  // wave10b-start
-  const wave10bList = (
-    index: number,
-    names: string[],
-  ): Array<number | null> => {
-    const raw = evalExpr(callArg(node.args, index, names), env);
-    const arr = asArray(raw);
-    if (arr == null) return [unwrap(raw)];
-    const out: Array<number | null> = [];
-    for (let i = 0; i < arr.size(); i++) out.push(arr.get(i));
-    return out;
-  };
-
-  // wave10b-end
-  // wave11-start — advanced / statistical ta.* surface
-  const wave11 = (index: number, names: string[], message: string): Value =>
-    unwrap(evalExpr(wave10aArg(index, names, message), env));
-  const wave11n = (index: number, names: string[], message: string): Cell =>
-    num(wave11(index, names, message));
-  const wave13v = (index: number, names: string[], message: string): Value =>
-    evalExpr(wave10aArg(index, names, message), env);
-
-  // wave11-end
-  // wave12-start — risk / sizing / timing analytics
-  const wave12s = (index: number, names: string[], message: string): Value =>
-    evalExpr(wave10aArg(index, names, message), env);
-
-  // wave12-end
   // wave13-start — history / sentiment / macro analytics
 
   // wave13-end
@@ -4810,21 +4724,6 @@ function seriesLastCell(value: Value): number | null {
   }
   const v = unwrap(value);
   return typeof v === "number" && Number.isFinite(v) ? v : null;
-}
-
-/** Python `_expect_list` for array-valued args: numeric cells only. */
-function numericList(value: Value): number[] {
-  const arr = asArray(value);
-  if (arr == null) {
-    const v = unwrap(value);
-    return typeof v === "number" && Number.isFinite(v) ? [v] : [];
-  }
-  const out: number[] = [];
-  for (let i = 0; i < arr.size(); i++) {
-    const v = arr.get(i);
-    if (typeof v === "number" && Number.isFinite(v)) out.push(v);
-  }
-  return out;
 }
 
 function asArray(value: Value): PineArray | null {
@@ -5923,7 +5822,8 @@ function evalDrawingCall(
     const priceExpr = callArg(node.args, 0, ["price"]);
     const price = priceExpr == null ? 0 : unwrap(evalExpr(priceExpr, env));
     if (price == null) return NA;
-    const time = unwrap(env.ctx.time) ?? env.barTimes[env.barIndex] ?? null;
+    const time =
+      unwrap(env.ctx.time ?? null) ?? env.barTimes[env.barIndex] ?? null;
     return makeChartPoint(env.barIndex, time, price);
   }
   if (fname === "chart.point.copy") {

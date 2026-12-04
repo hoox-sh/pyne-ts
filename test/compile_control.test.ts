@@ -188,16 +188,20 @@ describe("compile control / var / assign", () => {
   test("hl2 / hlc3 / ohlc4 match interpret", () => {
     const compiled = compileSeries(HL_SRC);
     const interpreted = interpretRun(HL_SRC);
-    expect(plotOf(compiled, "hl2")).toEqual(interpreted.series.hl2);
-    expect(plotOf(compiled, "hlc3")).toEqual(interpreted.series.hlc3);
-    expect(plotOf(compiled, "ohlc4")).toEqual(interpreted.series.ohlc4);
+    expect(plotOf(compiled, "hl2")).toEqual(plotOf(interpreted.series, "hl2"));
+    expect(plotOf(compiled, "hlc3")).toEqual(
+      plotOf(interpreted.series, "hlc3"),
+    );
+    expect(plotOf(compiled, "ohlc4")).toEqual(
+      plotOf(interpreted.series, "ohlc4"),
+    );
   });
 
   test("math.abs / math.max compile vs interpret", () => {
     const compiled = compileSeries(MATH_SRC);
     const interpreted = interpretRun(MATH_SRC);
-    expect(plotOf(compiled, "abs")).toEqual(interpreted.series.abs);
-    expect(plotOf(compiled, "max")).toEqual(interpreted.series.max);
+    expect(plotOf(compiled, "abs")).toEqual(plotOf(interpreted.series, "abs"));
+    expect(plotOf(compiled, "max")).toEqual(plotOf(interpreted.series, "max"));
     expect(interpreted.series.abs).toEqual([3, 2, 1, 0, 1]);
     expect(interpreted.series.max).toEqual([3, 3, 3, 4, 5]);
   });

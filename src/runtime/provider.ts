@@ -18,14 +18,14 @@ export interface ProviderBar {
 export interface BarProvider {
   fetch(opts: {
     symbol: string;
-    timeframe?: string | null;
-    limit?: number;
+    timeframe?: string | null | undefined;
+    limit?: number | undefined;
   }): Promise<ProviderBar[]>;
 }
 
 /** HTTP / parse failure from `JsonBarProvider`. Hosts should catch this. */
 export class ProviderError extends Error {
-  readonly status?: number;
+  readonly status?: number | undefined;
 
   constructor(message: string, status?: number) {
     super(message);
@@ -38,7 +38,7 @@ export class ProviderError extends Error {
 export class MemoryProvider implements BarProvider {
   constructor(private readonly bars: ProviderBar[]) {}
 
-  async fetch(opts: { limit?: number }): Promise<ProviderBar[]> {
+  async fetch(opts: { limit?: number | undefined }): Promise<ProviderBar[]> {
     const n = opts.limit;
     if (n == null || n >= this.bars.length) return this.bars.slice();
     return this.bars.slice(-n);
@@ -54,8 +54,8 @@ export class StaticMapProvider implements BarProvider {
 
   async fetch(opts: {
     symbol: string;
-    timeframe?: string | null;
-    limit?: number;
+    timeframe?: string | null | undefined;
+    limit?: number | undefined;
   }): Promise<ProviderBar[]> {
     const tf = opts.timeframe;
     const keyed = tf != null && tf !== "" ? `${opts.symbol}:${tf}` : undefined;
@@ -71,8 +71,8 @@ export interface JsonBarProviderOptions {
   /** Build a URL from symbol/timeframe/limit. Required unless `fetchBars` is given. */
   url?: (opts: {
     symbol: string;
-    timeframe?: string | null;
-    limit?: number;
+    timeframe?: string | null | undefined;
+    limit?: number | undefined;
   }) => string;
   /** Injected fetch (defaults to globalThis.fetch). Tests pass a stub. */
   fetch?: typeof fetch;
@@ -83,8 +83,8 @@ export interface JsonBarProviderOptions {
   /** Return a JSON body without HTTP. Used instead of `url` when provided. */
   fetchBars?: (opts: {
     symbol: string;
-    timeframe?: string | null;
-    limit?: number;
+    timeframe?: string | null | undefined;
+    limit?: number | undefined;
   }) => Promise<unknown> | unknown;
 }
 
@@ -97,7 +97,7 @@ export class JsonBarProvider implements BarProvider {
   private readonly url?: JsonBarProviderOptions["url"];
   private readonly fetchImpl: typeof fetch;
   private readonly mapFn: (json: unknown) => ProviderBar[];
-  private readonly headers?: Record<string, string>;
+  private readonly headers?: Record<string, string> | undefined;
   private readonly fetchBars?: JsonBarProviderOptions["fetchBars"];
 
   constructor(opts: JsonBarProviderOptions) {
@@ -110,8 +110,8 @@ export class JsonBarProvider implements BarProvider {
 
   async fetch(opts: {
     symbol: string;
-    timeframe?: string | null;
-    limit?: number;
+    timeframe?: string | null | undefined;
+    limit?: number | undefined;
   }): Promise<ProviderBar[]> {
     const json = this.fetchBars
       ? await this.fetchBars(opts)
@@ -121,8 +121,8 @@ export class JsonBarProvider implements BarProvider {
 
   private async getJson(opts: {
     symbol: string;
-    timeframe?: string | null;
-    limit?: number;
+    timeframe?: string | null | undefined;
+    limit?: number | undefined;
   }): Promise<unknown> {
     if (this.url == null) {
       throw new ProviderError("JsonBarProvider requires `url` or `fetchBars`");

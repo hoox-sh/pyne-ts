@@ -65,12 +65,14 @@ function matchPython(src: string, bars: OHLCVBar[], symbol = "TEST"): PyOut {
 }
 
 function alertEvents(out: {
-  drawings?: Array<{
-    kind?: string;
-    bar?: number;
-    text?: string;
-    extra?: Record<string, unknown>;
-  }>;
+  drawings?:
+    | Array<{
+        kind?: string | undefined;
+        bar?: number | undefined;
+        text?: string | undefined;
+        extra?: Record<string, unknown> | undefined;
+      }>
+    | undefined;
 }) {
   return (out.drawings ?? []).filter((d) => d.kind === "alert");
 }

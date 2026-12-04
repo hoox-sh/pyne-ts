@@ -67,8 +67,12 @@ function isAllNa(plots: Array<number | null> | undefined): boolean {
 
 /** Handles naNum'd to null → array/map/matrix ops plot all-na. Fail before equality. */
 function assertHandlesSurvived(
-  compiled: { plots: Array<number | null>; error?: string; mode?: string },
-  interpreted: { plots: Array<number | null>; error?: string },
+  compiled: {
+    plots: Array<number | null>;
+    error?: string | undefined;
+    mode?: string | undefined;
+  },
+  interpreted: { plots: Array<number | null>; error?: string | undefined },
 ): void {
   expect(compiled.error).toBeUndefined();
   expect(interpreted.error).toBeUndefined();

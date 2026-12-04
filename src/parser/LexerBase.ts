@@ -7,7 +7,7 @@
  * Token type ids live as statics on the generated PinescriptLexer subclass.
  * Read them via `this.constructor` — `this.AND` is not populated on TS instances.
  */
-import { CommonToken, Lexer, Token, type CharStream } from "antlr4";
+import { type CommonToken, Lexer, Token, type CharStream } from "antlr4";
 
 const STRING_COLLAPSE_NL = /(\r?\n)+/g;
 const STRING_STRIP_WRAP_INDENT = /(\r?\n)(\s)+/g;

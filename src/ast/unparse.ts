@@ -254,8 +254,8 @@ function emitCompare(node: Compare): string {
   // chained comparisons and tighter-binding operands stay unparenthesized.
   const required = nextPrec(COMPARE_PREC);
   let out = emitChild(node.left, required);
-  for (let i = 0; i < node.ops.length; i++) {
-    out += ` ${CMP[node.ops[i]!.kind] ?? "??"} ${emitChild(node.comparators[i]!, required)}`;
+  for (const [i, op] of node.ops.entries()) {
+    out += ` ${CMP[op.kind] ?? "??"} ${emitChild(node.comparators[i]!, required)}`;
   }
   return out;
 }

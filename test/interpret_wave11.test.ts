@@ -90,7 +90,7 @@ function expectMatch(
 function tsSeries(
   src: string,
   bars: ReturnType<typeof makeBars>,
-): { error?: string; series: SeriesMap } {
+): { error?: string | undefined; series: SeriesMap } {
   const out = new Runtime("TEST").run(src, bars, { mode: "interpret" });
   return { error: out.error, series: (out.series ?? {}) as SeriesMap };
 }

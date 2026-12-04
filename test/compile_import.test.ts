@@ -73,7 +73,7 @@ function interpretRegistered(): { ok: boolean; plots: Array<number | null> } {
 
 function compileRegistered(): {
   ok: boolean;
-  error?: string;
+  error?: string | undefined;
   plots: Array<number | null>;
 } {
   const rt = new Runtime("TEST", { mode: "compile" });

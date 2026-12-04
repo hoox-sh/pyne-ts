@@ -127,7 +127,7 @@ function expectMatch(
 function tsSeries(
   src: string,
   bars: ReturnType<typeof makeBars>,
-): { error?: string; series: SeriesMap } {
+): { error?: string | undefined; series: SeriesMap } {
   const out = new Runtime("TEST", { mode: "interpret" }).run(src, bars, {
     mode: "interpret",
   });

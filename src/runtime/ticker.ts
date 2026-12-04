@@ -76,10 +76,10 @@ export function extractPrefix(symbol: string): string {
 export function tickerModify(
   ticker: TickerId | string,
   opts?: {
-    symbol?: string;
-    session?: string;
-    adjust?: string;
-    adjustment?: string;
+    symbol?: string | undefined;
+    session?: string | undefined;
+    adjust?: string | undefined;
+    adjustment?: string | undefined;
   },
 ): TickerId {
   const src = typeof ticker === "string" ? new TickerId(ticker) : ticker;

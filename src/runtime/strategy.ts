@@ -20,16 +20,16 @@ export type AvgPriceModel = "stock" | "futures" | "inverse";
 export type DefaultQtyType = "fixed" | "percent_of_equity" | "cash";
 
 export interface BrokerSettings {
-  commission?: number; // fraction of notional, default 0 (0.001 = 0.1%)
-  slippage?: number; // price units added against the trade, default 0
-  pyramiding?: number; // max same-direction adds; 0 = no extra adds; omitted = unlimited
-  avg_price_model?: string;
-  leverage?: number;
-  margin_long?: number;
-  margin_short?: number;
-  default_qty_type?: string | StrategyCashAmount;
-  default_qty_value?: number;
-  currency?: string;
+  commission?: number | undefined; // fraction of notional, default 0 (0.001 = 0.1%)
+  slippage?: number | undefined; // price units added against the trade, default 0
+  pyramiding?: number | undefined; // max same-direction adds; 0 = no extra adds; omitted = unlimited
+  avg_price_model?: string | undefined;
+  leverage?: number | undefined;
+  margin_long?: number | undefined;
+  margin_short?: number | undefined;
+  default_qty_type?: string | StrategyCashAmount | undefined;
+  default_qty_value?: number | undefined;
+  currency?: string | undefined;
 }
 
 export interface StrategyEvent {
@@ -83,38 +83,38 @@ export interface PendingOrder {
   deferred?: boolean;
   /** `strategy.entry` target-position semantics at fill time. */
   is_entry?: boolean;
-  comment?: string;
+  comment?: string | undefined;
 }
 
 export interface PlaceEntryOpts {
-  limit?: number | null;
-  stop?: number | null;
+  limit?: number | null | undefined;
+  stop?: number | null | undefined;
   /** Market fill price when both limit and stop are unset. */
-  price?: number;
-  comment?: string;
-  time?: number;
-  oca_name?: string | null;
-  oca_type?: string | null;
+  price?: number | undefined;
+  comment?: string | undefined;
+  time?: number | undefined;
+  oca_name?: string | null | undefined;
+  oca_type?: string | null | undefined;
   /** Queue a market order for the next bar open instead of filling now. */
   deferMarket?: boolean;
 }
 
 /** Named `strategy.exit` args (Pine: id, from_entry, qty, qty_percent, …). */
 export interface PlaceExitOpts {
-  from_entry?: string | null;
-  qty?: number | null;
-  qty_percent?: number | null;
-  profit?: number | null;
-  limit?: number | null;
-  loss?: number | null;
-  stop?: number | null;
-  trail_price?: number | null;
-  trail_points?: number | null;
-  trail_offset?: number | null;
-  comment?: string;
+  from_entry?: string | null | undefined;
+  qty?: number | null | undefined;
+  qty_percent?: number | null | undefined;
+  profit?: number | null | undefined;
+  limit?: number | null | undefined;
+  loss?: number | null | undefined;
+  stop?: number | null | undefined;
+  trail_price?: number | null | undefined;
+  trail_points?: number | null | undefined;
+  trail_offset?: number | null | undefined;
+  comment?: string | undefined;
   /** Mark price for a market exit (no levels). */
-  price?: number;
-  time?: number;
+  price?: number | undefined;
+  time?: number | undefined;
   /** Current bar OHLC so a newly placed exit can fill same bar. */
   ohlc?: BarOhlc;
   /** Queue a level-less market exit for the next bar open. */
@@ -160,12 +160,12 @@ export function strategyCashAmount(value: number): StrategyCashAmount {
 }
 
 export interface BarOhlc {
-  open?: number;
-  high?: number;
-  low?: number;
-  close?: number;
+  open?: number | undefined;
+  high?: number | undefined;
+  low?: number | undefined;
+  close?: number | undefined;
   /** Bar timestamp used for trade `entry_time` / `exit_time`. */
-  time?: number;
+  time?: number | undefined;
 }
 
 /** Snapshot of book-level performance scalars (for RuntimeResult). */
@@ -1050,8 +1050,12 @@ export class StrategyBook {
   placeClose(
     bar: number,
     id: string,
-    price?: number,
-    opts?: { qty?: number | null; time?: number; comment?: string },
+    _price?: number,
+    opts?: {
+      qty?: number | null | undefined;
+      time?: number | undefined;
+      comment?: string | undefined;
+    },
   ): void {
     const b = isFiniteNumber(bar) ? bar : 0;
     const oid = String(id ?? "");
@@ -1086,7 +1090,7 @@ export class StrategyBook {
    */
   placeCloseAll(
     bar: number,
-    price?: number,
+    _price?: number,
     opts?: { comment?: string },
   ): void {
     const b = isFiniteNumber(bar) ? bar : 0;
