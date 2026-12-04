@@ -25,7 +25,7 @@
 
 [![Bun](https://img.shields.io/badge/Bun-1.4-000000?style=flat-square&logo=bun&logoColor=white)](https://bun.sh)
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tests](https://img.shields.io/badge/tests-1%2C471-22c55e?style=flat-square)](test)
 [![Builtins](https://img.shields.io/badge/builtins-942%2F942-3776ab?style=flat-square)](PARITY.md)
 [![PYNE parity](https://img.shields.io/badge/PYNE-0.7.6-22c55e?style=flat-square)](PARITY.md)
