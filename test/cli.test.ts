@@ -58,190 +58,282 @@ function hasStack(text: string): boolean {
   return /\n\s+at\s+\S+/.test(text);
 }
 
+// Per-test timeouts: the default 5s is too tight for the bun-CLI subprocess-
+// spawning tests here. Under full-suite load, test/cli.test.ts:205 ("JSON
+// --plain output is valid JSON without ANSI") measured ~5346ms and flaked
+// against the 5s default — same load-dependent bun subprocess class as
+// bundle.test.ts, not a race or assertion bug. 15s leaves headroom without
+// masking a hung process. See board card
+// "deflake-test-cli-test-ts-205-jso-34df4897".
+const SPAWN_TIMEOUT_MS = 15_000;
+
 describe("pyne-ts CLI", () => {
-  test("check good script", () => {
-    const file = writePine(GOOD);
-    const r = cli("check", file);
-    expect(r.code).toBe(0);
-    expect(r.stdout.trim()).toBe("ok");
-    expect(r.stderr).toBe("");
-  });
+  test(
+    "check good script",
+    () => {
+      const file = writePine(GOOD);
+      const r = cli("check", file);
+      expect(r.code).toBe(0);
+      expect(r.stdout.trim()).toBe("ok");
+      expect(r.stderr).toBe("");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("check plot( fails exit 1", () => {
-    const file = writePine("plot(");
-    const r = cli("check", file);
-    expect(r.code).toBe(1);
-    expect(r.stderr.length).toBeGreaterThan(0);
-    expect(hasStack(r.stderr)).toBe(false);
-  });
+  test(
+    "check plot( fails exit 1",
+    () => {
+      const file = writePine("plot(");
+      const r = cli("check", file);
+      expect(r.code).toBe(1);
+      expect(r.stderr.length).toBeGreaterThan(0);
+      expect(hasStack(r.stderr)).toBe(false);
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("format emits indicator/plot", () => {
-    const file = writePine(GOOD);
-    const r = cli("format", file);
-    expect(r.code).toBe(0);
-    expect(r.stdout).toContain("indicator");
-    expect(r.stdout).toContain("plot");
-  });
+  test(
+    "format emits indicator/plot",
+    () => {
+      const file = writePine(GOOD);
+      const r = cli("format", file);
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain("indicator");
+      expect(r.stdout).toContain("plot");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("run --bars 5 has plots length 5", () => {
-    const file = writePine(GOOD);
-    const r = cli("run", file, "--bars", "5");
-    expect(r.code).toBe(0);
-    const payload = JSON.parse(r.stdout) as { plots: unknown[] };
-    expect(payload.plots).toHaveLength(5);
-  });
+  test(
+    "run --bars 5 has plots length 5",
+    () => {
+      const file = writePine(GOOD);
+      const r = cli("run", file, "--bars", "5");
+      expect(r.code).toBe(0);
+      const payload = JSON.parse(r.stdout) as { plots: unknown[] };
+      expect(payload.plots).toHaveLength(5);
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("help lists commands", () => {
-    const r = cli("--help");
-    expect(r.code).toBe(0);
-    expect(r.stdout).toContain("check");
-    expect(r.stdout).toContain("format");
-    expect(r.stdout).toContain("run");
-    expect(r.stdout).toContain("pyne-ts");
-  });
+  test(
+    "help lists commands",
+    () => {
+      const r = cli("--help");
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain("check");
+      expect(r.stdout).toContain("format");
+      expect(r.stdout).toContain("run");
+      expect(r.stdout).toContain("pyne-ts");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("info is JSON on a pipe", () => {
-    const r = cli("info");
-    expect(r.code).toBe(0);
-    const payload = JSON.parse(r.stdout) as { name: string; version: string };
-    expect(payload.name).toBe("pyne-ts");
-    expect(payload.version).toBe(pkg.version);
-  });
+  test(
+    "info is JSON on a pipe",
+    () => {
+      const r = cli("info");
+      expect(r.code).toBe(0);
+      const payload = JSON.parse(r.stdout) as { name: string; version: string };
+      expect(payload.name).toBe("pyne-ts");
+      expect(payload.version).toBe(pkg.version);
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("dump contains Script / Call", () => {
-    const file = writePine(GOOD);
-    const r = cli("dump", file);
-    expect(r.code).toBe(0);
-    expect(r.stdout).toContain("Script");
-    expect(r.stdout).toContain("Call");
-  });
+  test(
+    "dump contains Script / Call",
+    () => {
+      const file = writePine(GOOD);
+      const r = cli("dump", file);
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain("Script");
+      expect(r.stdout).toContain("Call");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("forced rich check is not the bare ok line", () => {
-    const file = writePine(GOOD);
-    const r = runCli(["check", file, "--rich"], {
-      FORCE_COLOR: "1",
-      NO_COLOR: "",
-    });
-    expect(r.code).toBe(0);
-    expect(r.stdout).toContain("check");
-    expect(r.stdout).not.toBe("ok\n");
-  });
+  test(
+    "forced rich check is not the bare ok line",
+    () => {
+      const file = writePine(GOOD);
+      const r = runCli(["check", file, "--rich"], {
+        FORCE_COLOR: "1",
+        NO_COLOR: "",
+      });
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain("check");
+      expect(r.stdout).not.toBe("ok\n");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 });
 
 describe("pyne-ts CLI hardening", () => {
-  test("--plain wins over leftover FORCE_COLOR", () => {
-    const r = runCli(["info", "--plain"], { FORCE_COLOR: "1", NO_COLOR: "" });
-    expect(r.code).toBe(0);
-    expect(r.stdout).not.toContain("\x1b");
-    const payload = JSON.parse(r.stdout) as { name: string; rich: boolean };
-    expect(payload.name).toBe("pyne-ts");
-    expect(payload.rich).toBe(false);
-  });
+  test(
+    "--plain wins over leftover FORCE_COLOR",
+    () => {
+      const r = runCli(["info", "--plain"], { FORCE_COLOR: "1", NO_COLOR: "" });
+      expect(r.code).toBe(0);
+      expect(r.stdout).not.toContain("\x1b");
+      const payload = JSON.parse(r.stdout) as { name: string; rich: boolean };
+      expect(payload.name).toBe("pyne-ts");
+      expect(payload.rich).toBe(false);
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("--rich after the command is not eaten", () => {
-    const file = writePine(GOOD);
-    const r = runCli(["dump", file, "--rich"], {
-      FORCE_COLOR: "",
-      NO_COLOR: "",
-    });
-    expect(r.code).toBe(0);
-    expect(r.stdout).toContain("dump");
-    expect(r.stdout).not.toMatch(/^Script\(/);
-  });
+  test(
+    "--rich after the command is not eaten",
+    () => {
+      const file = writePine(GOOD);
+      const r = runCli(["dump", file, "--rich"], {
+        FORCE_COLOR: "",
+        NO_COLOR: "",
+      });
+      expect(r.code).toBe(0);
+      expect(r.stdout).toContain("dump");
+      expect(r.stdout).not.toMatch(/^Script\(/);
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("missing file is exit 2, stderr, no stack", () => {
-    const r = cli("check", join(PYNE_TS, "no-such-pyne-ts-cli-file.pine"));
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain("file not found");
-    expect(hasStack(r.stderr)).toBe(false);
-    expect(r.stdout).toBe("");
-  });
+  test(
+    "missing file is exit 2, stderr, no stack",
+    () => {
+      const r = cli("check", join(PYNE_TS, "no-such-pyne-ts-cli-file.pine"));
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain("file not found");
+      expect(hasStack(r.stderr)).toBe(false);
+      expect(r.stdout).toBe("");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("missing file argument is usage exit 2", () => {
-    const r = cli("check");
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain("missing file");
-  });
+  test(
+    "missing file argument is usage exit 2",
+    () => {
+      const r = cli("check");
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain("missing file");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("unknown command is usage exit 2", () => {
-    const r = cli("nope");
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain("unknown command");
-  });
+  test(
+    "unknown command is usage exit 2",
+    () => {
+      const r = cli("nope");
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain("unknown command");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("unknown flag is usage exit 2", () => {
-    const file = writePine(GOOD);
-    const r = cli("check", file, "--nope");
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain("unknown argument");
-  });
+  test(
+    "unknown flag is usage exit 2",
+    () => {
+      const file = writePine(GOOD);
+      const r = cli("check", file, "--nope");
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain("unknown argument");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("--bars NaN is usage exit 2", () => {
-    const file = writePine(GOOD);
-    const r = cli("run", file, "--bars", "NaN");
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain("--bars");
-  });
+  test(
+    "--bars NaN is usage exit 2",
+    () => {
+      const file = writePine(GOOD);
+      const r = cli("run", file, "--bars", "NaN");
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain("--bars");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("--bars 1.5 is usage exit 2", () => {
-    const file = writePine(GOOD);
-    const r = cli("run", file, "--bars", "1.5");
-    expect(r.code).toBe(2);
-  });
+  test(
+    "--bars 1.5 is usage exit 2",
+    () => {
+      const file = writePine(GOOD);
+      const r = cli("run", file, "--bars", "1.5");
+      expect(r.code).toBe(2);
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("broker flags reject non-finite values", () => {
-    const file = writePine(GOOD);
-    const r = cli("run", file, "--commission", "Infinity");
-    expect(r.code).toBe(2);
-    expect(r.stderr).toContain("--commission");
-  });
+  test(
+    "broker flags reject non-finite values",
+    () => {
+      const file = writePine(GOOD);
+      const r = cli("run", file, "--commission", "Infinity");
+      expect(r.code).toBe(2);
+      expect(r.stderr).toContain("--commission");
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("JSON --plain output is valid JSON without ANSI", () => {
-    const file = writePine(GOOD);
-    const r = runCli(["run", file, "--bars", "3", "--json", "--plain"], {
-      FORCE_COLOR: "1",
-      NO_COLOR: "",
-    });
-    expect(r.code).toBe(0);
-    expect(r.stdout).not.toContain("\x1b");
-    const payload = JSON.parse(r.stdout) as { plots: unknown[]; count: number };
-    expect(payload.plots).toHaveLength(3);
-    expect(payload.count).toBe(3);
-  });
+  test(
+    "JSON --plain output is valid JSON without ANSI",
+    () => {
+      const file = writePine(GOOD);
+      const r = runCli(["run", file, "--bars", "3", "--json", "--plain"], {
+        FORCE_COLOR: "1",
+        NO_COLOR: "",
+      });
+      expect(r.code).toBe(0);
+      expect(r.stdout).not.toContain("\x1b");
+      const payload = JSON.parse(r.stdout) as {
+        plots: unknown[];
+        count: number;
+      };
+      expect(payload.plots).toHaveLength(3);
+      expect(payload.count).toBe(3);
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("info does not leak env secrets", () => {
-    const r = runCli(["info", "--plain"], {
-      AWS_SECRET_ACCESS_KEY: "wJalrXUtnFEMI/K7MDENG",
-      HOOX_TOKEN: "secret-token",
-      API_KEY: "abc123",
-    });
-    expect(r.code).toBe(0);
-    const payload = JSON.parse(r.stdout) as Record<string, unknown>;
-    expect(Object.keys(payload).sort()).toEqual(
-      [
-        "bun",
-        "docs",
-        "mode",
-        "name",
-        "package",
-        "rich",
-        "runtime",
-        "version",
-      ].sort(),
-    );
-    const blob = JSON.stringify(payload);
-    expect(blob).not.toContain("wJalrXUtnFEMI");
-    expect(blob).not.toContain("secret-token");
-    expect(blob).not.toMatch(/AWS|SECRET|TOKEN|API_KEY/i);
-  });
+  test(
+    "info does not leak env secrets",
+    () => {
+      const r = runCli(["info", "--plain"], {
+        AWS_SECRET_ACCESS_KEY: "wJalrXUtnFEMI/K7MDENG",
+        HOOX_TOKEN: "secret-token",
+        API_KEY: "abc123",
+      });
+      expect(r.code).toBe(0);
+      const payload = JSON.parse(r.stdout) as Record<string, unknown>;
+      expect(Object.keys(payload).sort()).toEqual(
+        [
+          "bun",
+          "docs",
+          "mode",
+          "name",
+          "package",
+          "rich",
+          "runtime",
+          "version",
+        ].sort(),
+      );
+      const blob = JSON.stringify(payload);
+      expect(blob).not.toContain("wJalrXUtnFEMI");
+      expect(blob).not.toContain("secret-token");
+      expect(blob).not.toMatch(/AWS|SECRET|TOKEN|API_KEY/i);
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 
-  test("run syntax error is exit 1 JSON with error", () => {
-    const file = writePine("plot(");
-    const r = cli("run", file, "--bars", "2");
-    expect(r.code).toBe(1);
-    const payload = JSON.parse(r.stdout) as { error?: string };
-    expect(payload.error).toBeDefined();
-  });
+  test(
+    "run syntax error is exit 1 JSON with error",
+    () => {
+      const file = writePine("plot(");
+      const r = cli("run", file, "--bars", "2");
+      expect(r.code).toBe(1);
+      const payload = JSON.parse(r.stdout) as { error?: string };
+      expect(payload.error).toBeDefined();
+    },
+    SPAWN_TIMEOUT_MS,
+  );
 });
 
 describe("cli parse helpers", () => {
