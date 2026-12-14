@@ -76,6 +76,16 @@ export interface EmitCtx {
   stArrays: Set<string>;
   /** type name → field order + default JS exprs. */
   udtTypes: Map<string, { fields: string[]; defaults: Record<string, string> }>;
+  /** var name → UDT type name (`b = Box.new()`). */
+  udtVarTypes: Map<string, string>;
+  /** type name → field names whose default is an unknown library call. */
+  udtStubFields: Map<string, Set<string>>;
+  /**
+   * Names assigned from an unknown `alias.ctor(...)` call: interpret models
+   * the result as a chainable empty-collection stub (Python `_StubLib`), so
+   * `x.field.size()` lowers to 0, not na.
+   */
+  libraryStubVars: Set<string>;
   usesDrawings: boolean;
   /** enum name → member names. */
   enumTypes: Map<string, string[]>;
@@ -83,6 +93,10 @@ export interface EmitCtx {
   udtMethodNames: Set<string>;
   needsHeikinashi: boolean;
   importAliases: Set<string>;
+  /** Host-supplied per-bar columns the script reads (`aggressor_side`, …). */
+  hostColumns: Set<string>;
+  /** Frozen sorted host-column list (emit-time; mirrors Python). */
+  hostColumnNames: string[];
   getLibrary?:
     | ((namespace: string, name: string, version: number) => string | null)
     | undefined;
@@ -112,12 +126,18 @@ export type ExecuteCompiled = (
   close: Array<number | null>,
   volume: Array<number | null>,
   time: Array<number | null>,
+  /** Per-run `__h` helpers (host timeframe, inputs, host columns in extras). */
+  helpers: unknown,
+  /** Host-column arrays in `hostColumnNames` order. */
+  ...hostColumns: Array<Array<number | null>>
 ) => Record<string, Array<number | null>>;
 
 export interface CompiledScript {
   readonly source: string;
   readonly plots: CompilePlotMeta[];
   readonly backend: CompileBackend;
+  /** Host columns the script reads (sorted; `aggressor_side` / `bid` / `ask`). */
+  readonly hostColumnNames: readonly string[];
   run(
     open: ArrayLike<number | null | undefined>,
     high: ArrayLike<number | null | undefined>,
@@ -125,7 +145,13 @@ export interface CompiledScript {
     close: ArrayLike<number | null | undefined>,
     volume?: ArrayLike<number | null | undefined> | null,
     time?: ArrayLike<number | null | undefined> | null,
-    extras?: { inputs?: Record<string, number | string | boolean> | undefined },
+    extras?: {
+      inputs?: Record<string, number | string | boolean> | undefined;
+      /** Chart timeframe (Python `set_chart_timeframe`); null → daily table. */
+      timeframe?: string | null | undefined;
+      /** Prebuilt host columns keyed by name (null cells → na). */
+      hostColumns?: Record<string, Array<number | null>> | undefined;
+    },
   ): Record<string, Array<number | null>>;
 }
 

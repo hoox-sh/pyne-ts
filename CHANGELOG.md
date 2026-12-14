@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — PYNE 0.7.7 parity
+
+- **`time()` / `time_close()` full resolver** on both backends (Python
+  `_eval_time_call`): a coarser timeframe returns the UTC fixed-width bucket
+  start (`time_close` the bucket end); the chart timeframe returns the chart
+  stamp. `bars_back` shifts the chart bar first (clamped series history), then
+  `timeframe_bars_back` shifts by that many bars of the selected timeframe
+  (positive = past, negative = expected forward). Session / timezone are
+  accepted-but-ignored. Finer / unknown / `na` timeframes, unknown kwargs,
+  and > 5 positional args raise the shared feed error
+  (`time() cannot use … on this bar feed`, `error_kind: "runtime"`) with
+  identical messages on both hosts.
+- **Aggressor detection (Nov 2026):** `aggressor.buy` = 1 / `aggressor.sell` = 2
+  constants, and the bare `aggressor_side` series — ingested from per-bar
+  `aggressor_side` values only on the `1T` timeframe, `na` everywhere else.
+- **Bid / ask ingestion (Feb 2025):** per-bar `bid` / `ask` keys carry forward
+  until the next quote; a present non-finite value resets to `na`.
+- **Generic host columns for compile mode** (Python `host_columns.py` /
+  `_host_extra_columns`): `aggressor_side` / `bid` / `ask` travel into
+  compiled scripts as `<name>_arr` parameters built from the bars; bare-name
+  reads agree on both backends. Compile also receives the chart timeframe
+  per run (Python `set_chart_timeframe`), so `timeframe.period` and the
+  `timeframe.*` flags are dynamic instead of static-daily.
+- **Unresolved-import stub semantics** (Python `_StubLib`): an unknown
+  `alias.ctor(...)` resolves to a chainable empty-collection stub —
+  `size()` / `length()` / `len()` are `0` (including stubs held in UDT
+  fields), `array.size(stub)` matches the method form, `.update()` is `na`
+  instead of a `TypeError`, stubs are falsy, multi-assign unpacking binds
+  `na`, and `+` / `-` yield the other operand. A genuine `na` array id stays
+  `na` in `array.size` on both hosts (previously compile returned `0`).
+- `timeframe` parsing accepts the `S` suffix (`"30S"` = 30 seconds), matching
+  Python `TIMEFRAME_SUFFIXES`.
+
 ## [0.13.0] - 2026-12-04
 
 ### Added

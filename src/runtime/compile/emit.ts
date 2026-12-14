@@ -38,6 +38,7 @@ import type {
 import { emitCall, isArrayReturningCall, TA_BARE_ATTRS } from "./emit_call.ts";
 import { emitFunctionDef } from "./emit_udf.ts";
 import { MATH_CONSTANTS } from "../../runtime/constants.ts";
+import { HOST_COLUMN_NAMES, hostColumnArrayName } from "../host_columns.ts";
 import type { EmitCtx, VisitFn } from "./types.ts";
 
 const FOR_TO_CAP = 1_000_000;
@@ -68,9 +69,20 @@ const CHART_ARR = new Set([
   "time_arr",
 ]);
 
+/** Host-column arrays arrive as generated-function parameters, never locals. */
+const HOST_COLUMN_ARRS = new Set(
+  HOST_COLUMN_NAMES.map((name) => hostColumnArrayName(name)),
+);
+
+const HOST_COLUMN_NAME_SET = new Set(HOST_COLUMN_NAMES);
+
 /** User-series / loop-var names that would collide with bar locals or JS syntax. */
 const RESERVED = new Set([
   ...CHART_LOCALS,
+  // Host-column bare names (`bid`, `ask`, `aggressor_side`) resolve to the
+  // generated `<name>_arr` parameter; a user variable of the same name gets
+  // the `__u_` prefix so its series array cannot collide.
+  ...HOST_COLUMN_NAMES,
   "function",
   "return",
   "var",
@@ -151,11 +163,16 @@ export function newEmitCtx(): EmitCtx {
     funcParamNames: new Map(),
     stArrays: new Set(),
     udtTypes: new Map(),
+    udtVarTypes: new Map(),
+    udtStubFields: new Map(),
+    libraryStubVars: new Set(),
     usesDrawings: false,
     enumTypes: new Map(),
     udtMethodNames: new Set(),
     needsHeikinashi: false,
     importAliases: new Set(),
+    hostColumns: new Set(),
+    hostColumnNames: [],
   };
 }
 
@@ -190,12 +207,20 @@ function collectMissedArrays(ctx: EmitCtx, body: string[]): void {
   const blob = `${body.join("\n")}\n${ctx.functions.join("\n")}`;
   for (const m of blob.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*_arr)\b/g)) {
     const name = m[1]!;
-    if (CHART_ARR.has(name) || /^plot_\d+$/.test(name)) continue;
+    if (
+      CHART_ARR.has(name) ||
+      HOST_COLUMN_ARRS.has(name) ||
+      /^plot_\d+$/.test(name)
+    )
+      continue;
     ctx.arrays.add(name);
   }
 }
 
 function assemble(ctx: EmitCtx, body: string[]): string {
+  // Freeze the host-column list (Python `host_column_names = tuple(sorted(...))`)
+  // so the generated signature and the runtime `run()` splicing agree.
+  ctx.hostColumnNames = [...ctx.hostColumns].sort();
   if (ctx.needsHeikinashi) {
     for (const arr of [
       "ha_open_arr",
@@ -207,11 +232,20 @@ function assemble(ctx: EmitCtx, body: string[]): string {
     }
   }
   const lines: string[] = [
-    "function execute_script_compiled(open_arr, high_arr, low_arr, close_arr, vol_arr, time_arr, __h) {",
+    "function execute_script_compiled(open_arr, high_arr, low_arr, close_arr, vol_arr, time_arr, __h" +
+      ctx.hostColumnNames
+        .map((name) => `, ${hostColumnArrayName(name)}`)
+        .join("") +
+      ") {",
     "  const n_bars = close_arr.length;",
   ];
   for (const arr of [...ctx.arrays].sort()) {
-    if (CHART_ARR.has(arr) || /^plot_\d+$/.test(arr)) continue;
+    if (
+      CHART_ARR.has(arr) ||
+      HOST_COLUMN_ARRS.has(arr) ||
+      /^plot_\d+$/.test(arr)
+    )
+      continue;
     lines.push(`  const ${arr} = new Array(n_bars).fill(null);`);
   }
   for (const i of ctx.plots.keys()) {
@@ -440,6 +474,14 @@ function emitName(state: State, node: Name): string {
   if (st != null) return `${st}[__bar_idx]`;
   const arr = seriesArrName(id);
   if (state.ctx.arrays.has(arr)) return `${arr}[__bar_idx]`;
+  // Host-supplied per-bar column: the host passes `<name>_arr` and the script
+  // reads `<name>_arr[__bar_idx]`; an omitted column arrives all-na. Sits
+  // after user arrays so a script that shadows the name keeps its own series
+  // (Python compiler visit_Name host-column arm).
+  if (HOST_COLUMN_NAME_SET.has(id)) {
+    state.ctx.hostColumns.add(id);
+    return `${hostColumnArrayName(id)}[__bar_idx]`;
+  }
   if (CHART_LOCALS.has(id)) return id;
   if (state.ctx.userFuncs.has(id)) return id;
   if (state.ctx.enumTypes.has(id)) return JSON.stringify(id);
@@ -684,6 +726,8 @@ const ATTR_CONST_NS = new Set([
   "alert",
   "dayofweek",
   "month",
+  // v6 (Nov 2026): aggressor.buy / aggressor.sell constants.
+  "aggressor",
 ]);
 
 function attrQualifiedName(node: Attribute): string | null {
@@ -760,32 +804,35 @@ function emitChart(attr: string): string {
   }
 }
 
-// Static defaults mirror the Python SoT flat table in
+// Per-run `__h.timeframe` (Python `set_chart_timeframe`) drives every
+// timeframe.* member — the same shared timeframe.ts helpers interpret uses.
+// With no configured timeframe both hosts resolve to the daily table in
 // pynescript/ast/evaluator/base.py ("Chart timeframe defaults (daily)"),
-// cross-checked with runtime/host.py Timeframe (same values). The compile host
-// has no timeframe context (`__h.timeframe` is undefined), so these are the
-// effective values; interpret derives them dynamically from env.timeframe and
-// resolves to the same daily table when no timeframe is configured — every
-// timeframe.* member is backend-parity (commit 6977a42; pinned in
-// test/compile_timeframe_defaults.test.ts).
+// which is what test/compile_timeframe_defaults.test.ts pins.
 function emitTimeframe(attr: string): string {
   switch (attr) {
     case "period":
     case "main_period":
-      return `(__h.timeframe || "D")`;
+      return `(__h.tfPeriod())`;
     case "multiplier":
-      return "1";
+      return `__h.tfMultiplier()`;
     case "isintraday":
+      return `__h.tfIsIntraday()`;
     case "isweekly":
+      return `__h.tfIsWeekly()`;
     case "ismonthly":
+      return `__h.tfIsMonthly()`;
     case "isseconds":
     case "isinseconds":
+      return `__h.tfIsSeconds()`;
     case "isminutes":
+      return `__h.tfIsMinutes()`;
     case "ishours":
-      return "false";
+      return `__h.tfIsHours()`;
     case "isdaily":
+      return `__h.tfIsDaily()`;
     case "isdwm":
-      return "true";
+      return `__h.tfIsDwm()`;
     default:
       // Unknown member → na (documented behavior).
       return "null";
@@ -966,6 +1013,13 @@ function emitTypeDef(state: State, node: TypeDef): string {
     const fname = s.target.id;
     fields.push(fname);
     defaults[fname] = s.value != null ? emitExpr(state, s.value) : "null";
+    // UDT field whose default is an unknown library call holds an interpret
+    // stub (Python `_StubLib`): `size` / `length` / `len` on it are 0.
+    if (isUnknownLibraryCall(state.ctx, s.value)) {
+      const stubs = state.ctx.udtStubFields.get(node.name);
+      if (stubs != null) stubs.add(fname);
+      else state.ctx.udtStubFields.set(node.name, new Set([fname]));
+    }
   }
   state.ctx.udtTypes.set(node.name, { fields, defaults });
   return "";
@@ -1019,12 +1073,70 @@ function emitAssign(state: State, node: Assign): string {
   const rhs = node.value != null ? emitExpr(state, node.value) : "null";
   const isVar = isVarMode(node.mode);
   trackArrayName(state, node.target, node.value);
+  trackStubVar(state, node.target, node.value);
   return emitStore(state, node.target, rhs, isVar);
 }
 
 function emitReAssign(state: State, node: ReAssign): string {
   trackArrayName(state, node.target, node.value);
+  trackStubVar(state, node.target, node.value);
   return emitStore(state, node.target, emitExpr(state, node.value), false);
+}
+
+/**
+ * Python `_is_unknown_library_call`: `alias.member(...)` with no inlined
+ * library export. Interpret resolves such a call to a chainable empty stub
+ * (Python `_StubLib`); the compiler tracks the names and UDT fields that
+ * hold one so `x.field.size()` lowers to 0, not na.
+ */
+function unwrapSpecializeEmit(node: expr): expr {
+  const n = node as unknown as { kind?: string; value?: expr };
+  if (n.kind === "Specialize" && n.value != null) return n.value;
+  return node;
+}
+
+function isUnknownLibraryCall(
+  ctx: EmitCtx,
+  value: expr | null | undefined,
+): boolean {
+  if (value == null || value.kind !== "Call") return false;
+  const func = unwrapSpecializeEmit((value as Call).func);
+  if (func.kind !== "Attribute") return false;
+  const attr = func as Attribute;
+  const base = unwrapSpecializeEmit(attr.value);
+  return (
+    base.kind === "Name" &&
+    ctx.importAliases.has((base as Name).id) &&
+    !ctx.userFuncs.has(attr.attr)
+  );
+}
+
+/** Track stub-holding names and UDT instance vars (Python `visit_Assign`). */
+function trackStubVar(
+  state: State,
+  target: expr,
+  value: expr | null | undefined,
+): void {
+  if (target.kind !== "Name") return;
+  const id = (target as Name).id;
+  if (isUnknownLibraryCall(state.ctx, value)) {
+    state.ctx.libraryStubVars.add(id);
+    state.ctx.udtVarTypes.delete(id);
+    return;
+  }
+  state.ctx.libraryStubVars.delete(id);
+  let isUdtNew = false;
+  if (value != null && value.kind === "Call") {
+    const func = unwrapSpecializeEmit((value as Call).func);
+    if (func.kind === "Attribute" && (func as Attribute).attr === "new") {
+      const base = unwrapSpecializeEmit((func as Attribute).value);
+      if (base.kind === "Name" && state.ctx.udtTypes.has((base as Name).id)) {
+        state.ctx.udtVarTypes.set(id, (base as Name).id);
+        isUdtNew = true;
+      }
+    }
+  }
+  if (!isUdtNew) state.ctx.udtVarTypes.delete(id);
 }
 
 /** Names bound to PineArray results get list-subscript lowering (`g[0]`). */

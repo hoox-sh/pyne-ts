@@ -30,7 +30,7 @@ SITE MAP
   - https://hoox.sh/pyne-ts/docs/reference/runtime — run() contract: na is null, lookback, call-site TA, streaming + realtime, providers
   - https://hoox.sh/pyne-ts/docs/reference/compile — mode compile|auto, JS bar-loop emit (Python object-mode analog, not Numba); shared TA descriptor tables
   - https://hoox.sh/pyne-ts/docs/reference/public-api — every export from @hoox-sh/pyne-ts, grouped, with types and stability notes
-  - https://hoox.sh/pyne-ts/docs/reference/parity — comparing against Python Runtime.run; snapshot PYNE 0.7.6 · 942/942 builtins
+  - https://hoox.sh/pyne-ts/docs/reference/parity — comparing against Python Runtime.run; snapshot PYNE 0.7.7 · 942/942 builtins
   - https://hoox.sh/pyne-ts/docs/reference/missing-features — what still differs from Python; what closed in waves 11–14
 - DevOps track
   - https://hoox.sh/pyne-ts/docs/devops — DevOps hub: local dev, CI, release, distribution

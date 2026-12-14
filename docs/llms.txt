@@ -40,7 +40,7 @@ PyneTS is the library-shaped port of PYNE: the same ANTLR grammar, the same ASDL
 - [Runtime contract](https://hoox.sh/pyne-ts/docs/reference/runtime): run() contract, na semantics, streaming, realtime windows, providers
 - [JS compile](https://hoox.sh/pyne-ts/docs/reference/compile): JS bar-loop emit (mode compile|auto); not Numba; shared TA tables
 - [Public API](https://hoox.sh/pyne-ts/docs/reference/public-api): Every export from @hoox-sh/pyne-ts
-- [Parity](https://hoox.sh/pyne-ts/docs/reference/parity): Python oracle workflow; snapshot PYNE 0.7.6 · 942/942 builtins
+- [Parity](https://hoox.sh/pyne-ts/docs/reference/parity): Python oracle workflow; snapshot PYNE 0.7.7 · 942/942 builtins
 - [Missing features](https://hoox.sh/pyne-ts/docs/reference/missing-features): What still differs from Python; waves 11–14
 
 ## DevOps

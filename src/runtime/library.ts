@@ -18,6 +18,8 @@ export type LibraryModuleInit = {
   namespace?: string | null;
   version?: number | null;
   exports?: Map<string, unknown> | Record<string, unknown>;
+  /** True for unresolved-import stub modules (Python `_StubLib` host). */
+  stubImport?: boolean;
 };
 
 function isPlainObject(value: unknown): value is StubKwargs {
@@ -162,6 +164,33 @@ export function applyStubExport(
   return fn(args, kwargs);
 }
 
+/**
+ * Chainable unresolved-import value (Python evaluator `_StubLib`).
+ *
+ * Member access returns the stub itself; `size` / `length` / `len` return a
+ * callable 0 (empty-collection API, so `zigZag.pivots.size() < 2` triggers
+ * the script's own `runtime.error` path instead of silently skipping it).
+ * Calling the stub returns the stub. Truthiness is false, iteration pads to
+ * eight `na` slots for multi-assign unpacking, and arithmetic `+` / `-`
+ * yields the other operand.
+ */
+export class PineImportStub {
+  readonly pineImportStub = true as const;
+  readonly path: string;
+
+  constructor(path: string) {
+    this.path = path;
+  }
+
+  toString(): string {
+    return `<PineImportStub ${this.path}>`;
+  }
+}
+
+export function isPineImportStub(value: unknown): value is PineImportStub {
+  return value instanceof PineImportStub;
+}
+
 function toExportMap(
   exports?: Map<string, unknown> | Record<string, unknown>,
 ): Map<string, unknown> {
@@ -179,6 +208,8 @@ export class LibraryModule {
   version: number | null;
   exports: Map<string, unknown>;
   kinds: Map<string, LibraryExportKind>;
+  /** True when this module stubs an unresolved remote import. */
+  readonly stubImport: boolean;
   private readonly resolveStubs: boolean;
 
   constructor(
@@ -190,6 +221,7 @@ export class LibraryModule {
     this.version = init?.version ?? null;
     this.exports = toExportMap(init?.exports);
     this.kinds = new Map();
+    this.stubImport = init?.stubImport === true;
     this.resolveStubs = init?.resolveStubs === true;
   }
 
@@ -250,7 +282,10 @@ export class LibraryModule {
 
 /** Stub module whose known ArrayExtension helpers resolve via `STUB_KNOWN_EXPORTS`. */
 export function createStubModule(title: string): LibraryModule {
-  return new LibraryModule(title, { resolveStubs: true });
+  return new LibraryModule(title, {
+    resolveStubs: true,
+    stubImport: true,
+  });
 }
 
 function pathKey(namespace: string, name: string, version: number): string {

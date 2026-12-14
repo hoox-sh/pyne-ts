@@ -134,8 +134,11 @@ export const compileArray = {
   shift(id: unknown): unknown {
     return asArray(id)?.shift() ?? null;
   },
-  size(id: unknown): number {
-    return asArray(id)?.size() ?? 0;
+  size(id: unknown): number | null {
+    // Python `_builtin_array_size`: a genuine na / non-array id is na; the
+    // unresolved-import stub path is lowered to a literal 0 at emit time
+    // (mirrors Python `_array_size_arg_is_stub`), never here.
+    return asArray(id)?.size() ?? null;
   },
   includes(id: unknown, value?: unknown): boolean {
     return asArray(id)?.includes(store(value)) ?? false;

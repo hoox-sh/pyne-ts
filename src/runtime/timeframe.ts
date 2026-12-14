@@ -6,6 +6,7 @@
  * (same 30-day month as `request.ts`). na / empty / unknown → null.
  */
 
+import { runtimeError } from "./log.ts";
 import { timeframeMinutes } from "./request.ts";
 
 const SECONDS_PER_MINUTE = 60;
@@ -160,8 +161,9 @@ const PERIOD_SHORTCUTS: Record<string, number> = {
   MONTHS: SECONDS_PER_MONTH,
 };
 
-/** Python `TIMEFRAME_SUFFIXES` insertion order (`M` before `MO`). */
+/** Python `TIMEFRAME_SUFFIXES` insertion order (`S`, then `M` before `MO`). */
 const PERIOD_SUFFIXES: Array<[string, number]> = [
+  ["S", 1],
   ["M", SECONDS_PER_MONTH],
   ["H", SECONDS_PER_HOUR],
   ["D", SECONDS_PER_DAY],
@@ -231,6 +233,151 @@ export function timeframeChangeValue(
   const idx =
     typeof barIndex === "number" && Number.isFinite(barIndex) ? barIndex : null;
   return timeframePeriodChanged(curr, prev, s, idx) ? 1 : 0;
+}
+
+/** Python `timeframe_bucket_ms` — fixed-width HTF bucket in ms, or null when unusable. */
+export function timeframeBucketMs(timeframe: string | null): number | null {
+  if (timeframe == null) return null;
+  const raw = timeframe.trim();
+  if (raw === "") return null;
+  const sec = periodSeconds(raw);
+  if (sec == null || sec <= 0) return null;
+  return sec * 1000;
+}
+
+/** Python `timeframes_equivalent` — same bar duration (alias families "60"/"1H"). */
+export function timeframesEquivalent(
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  const sa = a == null ? "" : String(a).trim();
+  const sb = b == null ? "" : String(b).trim();
+  if (sa === "" && sb === "") return true;
+  // Empty request TF → chart TF (reference defaults to the chart).
+  if (sa === "" || sb === "") return true;
+  if (sa.toUpperCase() === sb.toUpperCase()) return true;
+  const la = periodSeconds(sa);
+  const lb = periodSeconds(sb);
+  if (la == null || lb == null) return sa.toUpperCase() === sb.toUpperCase();
+  return la === lb;
+}
+
+/** Python `_timeframe_text` — timeframe string, or null when empty (chart tf). */
+export function timeframeText(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value === "string") {
+    const t = value.trim();
+    return t === "" ? null : t;
+  }
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    return String(value);
+  }
+  const t = String(value).trim();
+  return t === "" ? null : t;
+}
+
+/** True when a supplied `time()` timeframe argument is `na` (Python `_is_na_timeframe`). */
+export function isNaTimeframe(value: unknown): boolean {
+  return (
+    value == null || (typeof value === "number" && !Number.isFinite(value))
+  );
+}
+
+/** Python `_coerce_bars_back` — integer bars-back count, or null when na / non-numeric. */
+export function coerceBarsBack(value: unknown): number | null {
+  if (value == null) return null;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  if (typeof value === "number")
+    return Number.isFinite(value) ? Math.trunc(value) : null;
+  if (typeof value === "string") {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.trunc(n) : null;
+  }
+  return null;
+}
+
+/** Python `_bucket_width_units` — bucket width in the unit of `ts` (seconds vs ms). */
+function bucketWidthUnits(ts: number, bucketMs: number): number {
+  const width = Math.abs(ts) < 1.0e11 ? bucketMs / 1000 : bucketMs;
+  return Math.trunc(width);
+}
+
+/** Python `_time_feed_error` — shared `time()` / `time_close()` feed error. */
+function timeFeedError(func: string, detail: string): never {
+  runtimeError(`${func}() cannot use ${detail} on this bar feed`);
+}
+
+/** Python `_as_epoch_int` — integer epoch; `na` / non-finite bar time errors. */
+function asEpochInt(value: number, func: string): number {
+  if (!Number.isFinite(value)) timeFeedError(func, "bar time");
+  return Math.trunc(value);
+}
+
+export type TimeFeedCallParams = {
+  func: string;
+  /** Chart bar open (already shifted by chart `bars_back`). */
+  barOpen: number;
+  /** Chart bar close (already shifted by chart `bars_back`). */
+  chartClose: number;
+  timeframe: unknown;
+  timeframeSupplied: boolean;
+  timeframeBarsBack: unknown;
+  close: boolean;
+  /** Chart timeframe period (Python `_chart_period`; `"D"` fallback applied). */
+  chartPeriod: string;
+  /** Python `extra` — "extra arguments" or an unknown kwarg name. */
+  extra: string | null;
+};
+
+/**
+ * Python `_eval_time_call` — chart open/close, or the fixed bucket of a
+ * coarser timeframe. `timeframe_bars_back` shifts the resolved stamp by that
+ * many bars of the selected timeframe (positive = past, negative = expected
+ * forward). Session and timezone are accepted but do not change the bucket.
+ * A finer or unknown timeframe raises the shared feed error.
+ */
+export function evalTimeFeedCall(params: TimeFeedCallParams): number {
+  const {
+    func,
+    barOpen,
+    chartClose,
+    timeframe,
+    timeframeSupplied,
+    timeframeBarsBack,
+    close,
+    chartPeriod,
+    extra,
+  } = params;
+  if (extra) timeFeedError(func, extra);
+  if (timeframeSupplied && isNaTimeframe(timeframe)) {
+    timeFeedError(func, "timeframe 'na'");
+  }
+  const tf = timeframeSupplied ? timeframeText(timeframe) : null;
+  const chartTf = chartPeriod === "" ? "D" : chartPeriod;
+  const openI = asEpochInt(barOpen, func);
+  const back = coerceBarsBack(timeframeBarsBack);
+
+  const shift = (widthMs: number | null, base: number): number =>
+    back == null || !widthMs
+      ? base
+      : base - back * bucketWidthUnits(base, widthMs);
+
+  if (tf == null || timeframesEquivalent(tf, chartTf)) {
+    const base = close ? asEpochInt(chartClose, func) : openI;
+    return shift(timeframeBucketMs(chartTf), base);
+  }
+  const bucket = timeframeBucketMs(tf);
+  const chartBucket = timeframeBucketMs(chartTf);
+  if (bucket == null || (chartBucket != null && bucket < chartBucket)) {
+    timeFeedError(func, `timeframe '${tf}'`);
+  }
+  const width = bucketWidthUnits(openI, bucket);
+  if (width <= 0) timeFeedError(func, `timeframe '${tf}'`);
+  let start = Math.floor(openI / width) * width;
+  if (back != null) start -= back * width;
+  return close ? start + width : start;
 }
 
 function periodId(

@@ -26,9 +26,9 @@
 [![Bun](https://img.shields.io/badge/Bun-1.4-000000?style=flat-square&logo=bun&logoColor=white)](https://bun.sh)
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Tests](https://img.shields.io/badge/tests-1%2C471-22c55e?style=flat-square)](test)
+[![Tests](https://img.shields.io/badge/tests-1%2C517-22c55e?style=flat-square)](test)
 [![Builtins](https://img.shields.io/badge/builtins-942%2F942-3776ab?style=flat-square)](PARITY.md)
-[![PYNE parity](https://img.shields.io/badge/PYNE-0.7.6-22c55e?style=flat-square)](PARITY.md)
+[![PYNE parity](https://img.shields.io/badge/PYNE-0.7.7-22c55e?style=flat-square)](PARITY.md)
 [![npm downloads](https://img.shields.io/npm/dm/@hoox-sh/pyne-ts?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@hoox-sh/pyne-ts)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](CONTRIBUTING.md)
 
@@ -50,9 +50,9 @@ Python [`pynescript.runtime`](https://github.com/hoox-sh/pyne) is the **source o
 | TA methods on shared tables   | **165**                                                                              |
 | Dispatch names (bare + `ta.`) | **317**                                                                              |
 | Descriptor tables             | **11**                                                                               |
-| Tests                         | **1,471** across 122 files · 1,324 pass · 147 skip · 0 fail                          |
-| Parity target                 | **PYNE 0.7.6**                                                                       |
-| Bundles                       | index **1.3 MB** · browser **757 kB** · parser-only **587 kB** (browser: **335 kB**) |
+| Tests                         | **1,517** across 126 files · 1,370 pass · 147 skip · 0 fail                          |
+| Parity target                 | **PYNE 0.7.7**                                                                       |
+| Bundles                       | index **1.3 MB** · browser **765 kB** · parser-only **587 kB** (browser: **336 kB**) |
 | Engines                       | interpret · JS compile (`new Function`) · auto                                       |
 | Package                       | `@hoox-sh/pyne-ts` **0.13.0**, AGPL-3.0-or-later, Node 20+ (library) · Bun (CLI)     |
 
@@ -327,7 +327,7 @@ plot(na == na ? 1 : 0)`,
 | **Strategy**    | Entries/exits, pending limit/stop, commission, slippage, pyramiding, `strategy.risk.*`, OCA                     |
 | **Providers**   | `MemoryProvider`, `StaticMapProvider`, `JsonBarProvider`, `runProvider`, in-process library registry            |
 | **CLI**         | `check`, `format`, `run`, `dump`, `info`; rich TTY or plain JSON                                                |
-| **Parity**      | Python `pynescript.runtime` is SoT; 1,471 tests; PYNE 0.7.6                                                     |
+| **Parity**      | Python `pynescript.runtime` is SoT; 1,517 tests; PYNE 0.7.7                                                     |
 
 ### Language and builtins
 
@@ -529,9 +529,9 @@ import {
 | Check                         | Result                                                |
 | ----------------------------- | ----------------------------------------------------- |
 | PYNE-registered builtin names | **942 / 942** resolve                                 |
-| Test suite                    | **1,471** tests · 1,324 pass · 147 skip · 0 fail      |
+| Test suite                    | **1,517** tests · 1,370 pass · 147 skip · 0 fail      |
 | Typecheck                     | `tsc --noEmit` clean                                  |
-| Reference                     | **PYNE 0.7.6** local checkout                         |
+| Reference                     | **PYNE 0.7.7** local checkout                         |
 | TA dispatch                   | **165** methods · **11** tables · interpret = compile |
 
 Parity tests run against the local PYNE checkout (`$PYNESCRIPT_ROOT`, default `/home/jango/Git/pynescript`) by putting `$PYNESCRIPT_ROOT/src` on `PYTHONPATH`; they skip cleanly when PYNE is absent.

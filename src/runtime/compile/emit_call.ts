@@ -143,6 +143,103 @@ interface CallArgs {
   kwNodes: Record<string, expr>;
 }
 
+/**
+ * Python `_is_library_stub_receiver`: true when *expr* is rooted at an
+ * import-stub object. Interpret's stub returns itself from every member
+ * access and call, so `x`, `x.field`, `x.a.b`, `x.method().field`, and a
+ * UDT field whose default is an unknown library call are all stubs;
+ * `size` / `length` / `len` on any of them is 0, not na.
+ */
+function isStubReceiver(ctx: EmitCtx, node: expr): boolean {
+  let cur: expr | null | undefined = node;
+  while (cur != null) {
+    const n = unwrapSpecialize(cur);
+    if (n.kind === "Name") return ctx.libraryStubVars.has((n as Name).id);
+    if (n.kind === "Attribute") {
+      const attr = n as Attribute;
+      const base = unwrapSpecialize(attr.value);
+      if (base.kind === "Name") {
+        const typeId = ctx.udtVarTypes.get((base as Name).id);
+        if (
+          typeId != null &&
+          (ctx.udtStubFields.get(typeId) ?? EMPTY_SET).has(attr.attr)
+        ) {
+          return true;
+        }
+      }
+      cur = attr.value;
+      continue;
+    }
+    if (n.kind === "Call") {
+      cur = (n as Call).func;
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
+const EMPTY_SET: Set<string> = new Set<string>();
+
+const STUB_SIZE_METHODS = new Set(["size", "length", "len"]);
+
+/** Python `_eval_time_builtin` known kwargs. */
+const TIME_KW_NAMES = new Set([
+  "timeframe",
+  "session",
+  "timezone",
+  "timeframe_bars_back",
+  "bars_back",
+]);
+
+/**
+ * Python `_emit_time_or_close`: lower `time()` / `time_close()`. The no-arg
+ * chart path stays numeric; a timeframe, session, timezone, or bars-back
+ * argument calls `__h.timeCall` so both hosts share one bucket. `bars_back`
+ * is a chart-bar shift applied first (`__h.timeShift`); the selected
+ * timeframe is bucketed and then shifted by `timeframe_bars_back`. Session
+ * and timezone are forwarded and then ignored; they do not abort.
+ */
+function emitTimeOrClose(close: boolean, args: CallArgs): string {
+  const chart = close
+    ? "__h.timeClose(__bar_idx, time_arr)"
+    : "time_arr[__bar_idx]";
+  const unknown = Object.keys(args.kw).filter((k) => !TIME_KW_NAMES.has(k));
+  const supplied = args.pos.length > 0 || Object.hasOwn(args.kw, "timeframe");
+  const hasSession = hasArg(args, 1, ["session"]);
+  const hasTz = hasArg(args, 2, ["timezone"]);
+  const hasBarsBack = hasArg(args, 3, ["bars_back"]);
+  const hasTfBarsBack = hasArg(args, 4, ["timeframe_bars_back"]);
+  const extra = args.pos.length > 5 ? "extra arguments" : (unknown[0] ?? null);
+  if (
+    !supplied &&
+    !hasSession &&
+    !hasTz &&
+    !hasBarsBack &&
+    !hasTfBarsBack &&
+    extra == null
+  ) {
+    return chart;
+  }
+  // Positional slots first, then the kwarg (Python `args[i] if len(args) > i`).
+  const tf = args.pos[0] ?? args.kw.timeframe ?? "null";
+  const session = args.pos[1] ?? args.kw.session ?? "null";
+  const tz = args.pos[2] ?? args.kw.timezone ?? "null";
+  const barsBack = args.pos[3] ?? args.kw.bars_back ?? "null";
+  const tfBarsBack = args.pos[4] ?? args.kw.timeframe_bars_back ?? "null";
+  let baseOpen = "time_arr[__bar_idx]";
+  let baseClose = chart;
+  if (hasBarsBack) {
+    baseOpen = `__h.timeShift(time_arr, __bar_idx, ${barsBack})`;
+    if (close) {
+      baseClose = `__h.timeCloseShift(time_arr, __bar_idx, ${barsBack})`;
+    }
+  }
+  return `__h.timeCall(${baseOpen}, ${tf}, ${supplied}, ${session}, ${tz}, ${tfBarsBack}, ${close}, ${
+    close ? baseClose : "null"
+  }, ${extra == null ? "null" : JSON.stringify(extra)})`;
+}
+
 export function emitCall(ctx: EmitCtx, node: Call, visit: VisitFn): string {
   const { name: rawName, methodSrc } = resolveCallee(node.func);
   const args = collectArgs(node, visit);
@@ -163,12 +260,30 @@ export function emitCall(ctx: EmitCtx, node: Call, visit: VisitFn): string {
     }
   }
 
+  // Python `_StubLib`: `size` / `length` / `len` on a stub receiver are 0
+  // (empty collection), so `zigZag.pivots.size() < 2` reaches the script's
+  // own runtime.error path instead of silently skipping it.
+  if (
+    methodSrc != null &&
+    STUB_SIZE_METHODS.has(rawName) &&
+    isStubReceiver(ctx, methodSrc)
+  ) {
+    return "0";
+  }
+
   const drawn = emitDraw(ctx, rawName, methodSrc, args);
   if (drawn != null) return drawn;
   const udt = emitUdt(ctx, rawName, methodSrc, args);
   if (udt != null) return udt;
   const udtMethod = emitUdtMethod(ctx, rawName, methodSrc, args, visit);
   if (udtMethod != null) return udtMethod;
+
+  // `time()` / `time_close()` — Python `_emit_time_or_close`. Sits before the
+  // methodSrc unshift so a receiver is never consumed as the timeframe; a
+  // real UDT `time` method already returned via emitUdtMethod above.
+  if (rawName === "time" || rawName === "time_close") {
+    return emitTimeOrClose(rawName === "time_close", args);
+  }
 
   if (methodSrc != null) {
     args.pos.unshift(visit(methodSrc));
@@ -246,9 +361,6 @@ export function emitCall(ctx: EmitCtx, node: Call, visit: VisitFn): string {
   if (name === "timeframe_change") {
     // Prev bar time is `time_arr[__bar_idx-1]`; bar 0 has no prev (interpret series.get(1)).
     return `__h.timeframeChange(${pick(args, 0, ["timeframe", "tf"], "null")}, time, (__bar_idx > 0 ? time_arr[__bar_idx - 1] : null), __bar_idx)`;
-  }
-  if (name === "time_close") {
-    return `__h.timeClose(__bar_idx, time_arr)`;
   }
   if (name === "syminfo_prefix") {
     if (hasArg(args, 0, ["tickerid", "symbol"])) {
@@ -373,7 +485,7 @@ export function emitCall(ctx: EmitCtx, node: Call, visit: VisitFn): string {
   if (TA_METHODS.has(name) && !ctx.userFuncs.has(name)) name = `ta_${name}`;
   if (name.startsWith("ta_")) return emitTa(ctx, name.slice(3), args);
 
-  const arr = emitArray(name, args);
+  const arr = emitArray(ctx, name, args);
   if (arr != null) return arr;
   const mp = emitMap(name, args);
   if (mp != null) return mp;
@@ -807,7 +919,7 @@ function emitHostCall(
   return `__h.${ns}.${method}(${parts.join(", ")})`;
 }
 
-function emitArray(name: string, args: CallArgs): string | null {
+function emitArray(ctx: EmitCtx, name: string, args: CallArgs): string | null {
   const raw = nsMethod(name, "array_");
   if (raw == null) return null;
   if (raw === "from") {
@@ -817,12 +929,26 @@ function emitArray(name: string, args: CallArgs): string | null {
   const method = ctorMethod(raw);
   const params = ARRAY_SIGS[method];
   if (params == null) return null;
+  // Python `_array_size_arg_is_stub`: the namespace form
+  // `array.size(<stub>)` must match the method form's 0 (empty collection)
+  // instead of lowering the stub to na and diverging from interpret.
+  if (method === "size" && arraySizeArgIsStub(ctx, args)) return "0";
   return emitHostCall(
     "array",
     ARRAY_HOST_ALIAS[method] ?? method,
     args,
     params,
   );
+}
+
+/** Python `_array_size_arg_is_stub` — the `id` arg (positional or kw) is a stub. */
+function arraySizeArgIsStub(ctx: EmitCtx, args: CallArgs): boolean {
+  for (const node of args.posNodes) {
+    if (isStubReceiver(ctx, node)) return true;
+  }
+  const idNode = args.kwNodes.id;
+  if (idNode != null && isStubReceiver(ctx, idNode)) return true;
+  return false;
 }
 
 function emitMap(name: string, args: CallArgs): string | null {

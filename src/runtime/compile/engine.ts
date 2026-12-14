@@ -19,12 +19,17 @@ import { transpileSource } from "./emit.ts";
 import { defaultTime, defaultVolume, naNum, toFloatArr } from "./helpers.ts";
 import { createCompileHelpers } from "./runtime.ts";
 import type { CompileHelperInputs } from "./runtime.ts";
+import { buildHostColumns } from "../host_columns.ts";
 import type { DrawingEvent } from "../drawings.ts";
 import type { LogRecord } from "../log.ts";
 import type { Fill, StrategyEvent, StrategySummary } from "../strategy.ts";
 
 export type CompileRunExtras = {
   inputs?: CompileHelperInputs | undefined;
+  /** Chart timeframe (Python `set_chart_timeframe`); null → daily table. */
+  timeframe?: string | null | undefined;
+  /** Prebuilt host columns keyed by name (built by `buildHostColumns`). */
+  hostColumns?: Record<string, Array<number | null>> | undefined;
 };
 
 const CACHE_MAX = 128;
@@ -37,6 +42,10 @@ export type OhlcvBar = {
   close?: number | null;
   volume?: number | null;
   time?: number | null;
+  /** Host-column quote / aggressor keys (see `host_columns.ts`). */
+  bid?: number | null | undefined;
+  ask?: number | null | undefined;
+  aggressor_side?: number | undefined;
 };
 
 export type CompileHostResult = {
@@ -63,6 +72,7 @@ type CompiledExecuteFn = (
   v: Array<number | null>,
   t: Array<number | null>,
   helpers: unknown,
+  ...hostColumns: Array<Array<number | null>>
 ) => Record<string, unknown>;
 
 export function compileEligible(source: string): CompileEligibility {
@@ -169,6 +179,7 @@ class JsCompiledScript implements CompiledScript {
   constructor(
     readonly source: string,
     readonly plots: CompilePlotMeta[],
+    readonly hostColumnNames: readonly string[],
     private readonly fn: CompiledExecuteFn,
   ) {}
 
@@ -179,7 +190,11 @@ class JsCompiledScript implements CompiledScript {
     close: ArrayLike<number | null | undefined>,
     volume?: ArrayLike<number | null | undefined> | null,
     time?: ArrayLike<number | null | undefined> | null,
-    extras?: CompileRunExtras,
+    extras?: {
+      inputs?: CompileHelperInputs | undefined;
+      timeframe?: string | null | undefined;
+      hostColumns?: Record<string, Array<number | null>> | undefined;
+    },
   ): Record<string, Array<number | null>> {
     const n = close.length;
     assertSameLength(n, open.length, high.length, low.length);
@@ -195,6 +210,14 @@ class JsCompiledScript implements CompiledScript {
       if (v[i] == null) v[i] = 1;
       if (t[i] == null) t[i] = i * 60_000;
     }
+    // Host columns arrive in `hostColumnNames` order; an omitted name
+    // becomes an all-na column (Python `_coerce_host_columns`).
+    const provided = extras?.hostColumns;
+    const cols = this.hostColumnNames.map(
+      (name) =>
+        provided?.[name] ??
+        (new Array<number | null>(n).fill(null) as Array<number | null>),
+    );
     return this.fn(
       o,
       h,
@@ -202,7 +225,11 @@ class JsCompiledScript implements CompiledScript {
       c,
       v,
       t,
-      createCompileHelpers({ inputs: extras?.inputs }),
+      createCompileHelpers({
+        inputs: extras?.inputs,
+        timeframe: extras?.timeframe,
+      }),
+      ...cols,
     ) as Record<string, Array<number | null>>;
   }
 }
@@ -235,7 +262,11 @@ export function compileScript(
     return hit;
   }
   let code: string;
-  let ctx: { errors: string[]; plots: CompilePlotMeta[] };
+  let ctx: {
+    errors: string[];
+    plots: CompilePlotMeta[];
+    hostColumnNames: string[];
+  };
   try {
     ({ code, ctx } = transpileSource(source, extras));
   } catch (err) {
@@ -247,7 +278,12 @@ export function compileScript(
     throw new CompileEmitError("empty emit");
   }
   const exec = loadExecute(code);
-  const compiled = new JsCompiledScript(code, ctx.plots, exec);
+  const compiled = new JsCompiledScript(
+    code,
+    ctx.plots,
+    ctx.hostColumnNames,
+    exec,
+  );
   cache.set(key, compiled);
   if (cache.size > CACHE_MAX) {
     const first = cache.keys().next().value;
@@ -260,14 +296,18 @@ export function runScript(
   source: string,
   ohlcvBars: Array<OhlcvBar>,
 ): Record<string, Array<number | null>> {
+  const compiled = compileScript(source);
   const cols = extractOhlcv(ohlcvBars);
-  return compileScript(source).run(
+  return compiled.run(
     cols.open,
     cols.high,
     cols.low,
     cols.close,
     cols.volume,
     cols.time,
+    {
+      hostColumns: buildHostColumns(ohlcvBars, null, compiled.hostColumnNames),
+    },
   );
 }
 
@@ -285,7 +325,14 @@ export function compileToResult(
     cols.close,
     cols.volume,
     cols.time,
-    extras,
+    {
+      ...extras,
+      hostColumns: buildHostColumns(
+        ohlcvBars,
+        extras?.timeframe,
+        compiled.hostColumnNames,
+      ),
+    },
   );
   const series: Record<string, Array<number | null>> = {};
   const blob: Record<string, unknown> = {};

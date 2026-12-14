@@ -88,7 +88,20 @@ import {
   type UtcParts,
 } from "../time.ts";
 import { TickerId, extractPrefix } from "../ticker.ts";
-import { timeframeChangeValue, timeframeInSeconds } from "../timeframe.ts";
+import {
+  evalTimeFeedCall,
+  timeframeChangeValue,
+  timeframeInSeconds,
+  timeframeIsDaily,
+  timeframeIsDwm,
+  timeframeIsHours,
+  timeframeIsIntraday,
+  timeframeIsMinutes,
+  timeframeIsMonthly,
+  timeframeIsSeconds,
+  timeframeIsWeekly,
+  timeframeMultiplier,
+} from "../timeframe.ts";
 import { compileArray, compileMap, compileMatrix } from "./collections.ts";
 import { createCompileDraw } from "./draw.ts";
 import {
@@ -119,6 +132,8 @@ export type CompileHelperInputs = Record<string, number | string | boolean>;
 
 export type CompileHelperOpts = {
   inputs?: CompileHelperInputs | undefined;
+  /** Chart timeframe (Python `set_chart_timeframe`); null → daily table. */
+  timeframe?: string | null | undefined;
 };
 
 export function createCompileHelpers(opts?: CompileHelperOpts) {
@@ -130,6 +145,65 @@ export function createCompileHelpers(opts?: CompileHelperOpts) {
   // timeframe.ts maps na / empty → null, so compile wraps it here to match.
   const timeframeInSecondsOrDaily = (p: string | null): number | null =>
     timeframeInSeconds(p == null || p === "" ? "D" : p);
+  // Chart timeframe for `time()` / `timeframe.*` (Python
+  // `set_chart_timeframe` per run): null / "" resolve to the daily table.
+  const chartTf = opts?.timeframe ?? null;
+  const tfPeriod = (): string =>
+    chartTf == null || chartTf === "" ? "D" : chartTf;
+  // Python `pine_time_shift`: chart `bars_back` shift with clamping — past
+  // the oldest sample returns the oldest, a negative (forward) shift clamps
+  // to the current bar (the chart series has no future samples).
+  const timeShiftIdx = (idx: unknown, barsBack: unknown): number => {
+    const i =
+      typeof idx === "number" && Number.isFinite(idx) ? Math.trunc(idx) : 0;
+    const n =
+      typeof barsBack === "number" && Number.isFinite(barsBack)
+        ? Math.trunc(barsBack)
+        : 0;
+    return Math.max(0, i - Math.max(0, n));
+  };
+  const timeShift = (
+    arr: unknown,
+    idx: unknown,
+    barsBack: unknown,
+  ): number | null => {
+    const list = Array.isArray(arr)
+      ? (arr as Array<number | null | undefined>)
+      : [];
+    if (list.length === 0) return null;
+    const j = Math.min(timeShiftIdx(idx, barsBack), list.length - 1);
+    return list[j] ?? null;
+  };
+  const timeCloseShift = (
+    timeArr: unknown,
+    idx: unknown,
+    barsBack: unknown,
+  ): number => timeClose(timeShiftIdx(idx, barsBack), timeArr);
+  // Python `pine_time_call` — object-mode `time()` / `time_close()`; the
+  // same `evalTimeFeedCall` resolver interpret uses, so both hosts share one
+  // bucket. Session / timezone are forwarded and ignored, matching Python.
+  const timeCall = (
+    barOpen: unknown,
+    timeframe: unknown,
+    tfSupplied: unknown,
+    session: unknown,
+    timezone: unknown,
+    timeframeBarsBack: unknown,
+    close: unknown,
+    chartClose: unknown,
+    extra?: unknown,
+  ): number =>
+    evalTimeFeedCall({
+      func: close === true ? "time_close" : "time",
+      barOpen: typeof barOpen === "number" ? barOpen : Number.NaN,
+      chartClose: typeof chartClose === "number" ? chartClose : Number.NaN,
+      timeframe,
+      timeframeSupplied: tfSupplied === true,
+      timeframeBarsBack,
+      close: close === true,
+      chartPeriod: tfPeriod(),
+      extra: typeof extra === "string" ? extra : null,
+    });
   return {
     na: NA_FN,
     nz,
@@ -137,6 +211,21 @@ export function createCompileHelpers(opts?: CompileHelperOpts) {
     plotNum,
     timenow,
     isNa: isNaCell,
+    // Chart timeframe (Python `set_chart_timeframe`) + `time()` / `time_close()`
+    // helpers shared with interpret (evalTimeFeedCall).
+    tfPeriod,
+    tfMultiplier: (): number => timeframeMultiplier(tfPeriod()),
+    tfIsIntraday: (): boolean => timeframeIsIntraday(tfPeriod()),
+    tfIsDaily: (): boolean => timeframeIsDaily(tfPeriod()),
+    tfIsWeekly: (): boolean => timeframeIsWeekly(tfPeriod()),
+    tfIsMonthly: (): boolean => timeframeIsMonthly(tfPeriod()),
+    tfIsSeconds: (): boolean => timeframeIsSeconds(tfPeriod()),
+    tfIsMinutes: (): boolean => timeframeIsMinutes(tfPeriod()),
+    tfIsHours: (): boolean => timeframeIsHours(tfPeriod()),
+    tfIsDwm: (): boolean => timeframeIsDwm(tfPeriod()),
+    timeShift,
+    timeCloseShift,
+    timeCall,
     eq: pineEq,
     ne: pineNe,
     lt: pineLt,

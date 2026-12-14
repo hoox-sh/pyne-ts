@@ -15,6 +15,11 @@ export const MATH_CONSTANTS: Record<string, ConstantValue> = {
   "math.e": Math.E,
   "math.phi": (1 + Math.sqrt(5)) / 2,
   "math.rphi": 2 / (1 + Math.sqrt(5)),
+  // v6 (Nov 2026): aggressor detection on 1T. Unknown/absent aggressor is na
+  // (the bare `aggressor_side` series); `aggressor.buy` / `aggressor.sell`
+  // are constants, not dispatch builtins.
+  "aggressor.buy": 1,
+  "aggressor.sell": 2,
   "format.mintick": "mintick",
   "format.percent": "percent",
   "format.volume": "volume",

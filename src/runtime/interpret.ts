@@ -63,6 +63,8 @@ import {
   udtTypeFromAssigns,
 } from "./udt.ts";
 import {
+  coerceBarsBack,
+  evalTimeFeedCall,
   timeframeChangeValue,
   timeframeFromSeconds,
   timeframeInSeconds,
@@ -143,10 +145,13 @@ import {
 import {
   LibraryModule,
   LibraryRegistry,
+  PineImportStub,
   STUB_KNOWN_EXPORTS,
   createStubModule,
+  isPineImportStub,
   type StubKwargs,
 } from "./library.ts";
+import { buildHostColumns } from "./host_columns.ts";
 import {
   isRequestBuiltin,
   resolveRequest,
@@ -242,6 +247,11 @@ export interface OHLCVBar {
   volume?: number;
   time?: number;
   time_close?: number;
+  /** Feb 2025 1T quotes — carried forward until the next quote / reset. */
+  bid?: number;
+  ask?: number;
+  /** Nov 2026 1T aggressor side: 1 = `aggressor.buy`, 2 = `aggressor.sell`. */
+  aggressor_side?: number;
 }
 
 export type InputOverrides = Record<string, number | string | boolean>;
@@ -349,7 +359,10 @@ type Value =
   | EnumMember
   | TaRecord
   | ChartPointVal
-  | StrategyCashAmount;
+  | StrategyCashAmount
+  | PineImportStub
+  /** Python `_StubLib.__getattr__("size"/"length"/"len")` — a callable 0. */
+  | (() => number);
 
 const LOOP_BREAK = Object.freeze({ __loop: "break" as const });
 const LOOP_CONTINUE = Object.freeze({ __loop: "continue" as const });
@@ -520,6 +533,9 @@ interface Env {
   varInited: Set<string>;
   barIndex: number;
   ta: TaEngine;
+  /** Feb 2025: last ingested bid/ask quote (na before the first key / after reset). */
+  bid: Cell;
+  ask: Cell;
   callSites: WeakMap<object, string>;
   plotKeys: WeakMap<object, string>;
   /** Static plot title per `plot*` call node (avoids re-scanning args each bar). */
@@ -1252,6 +1268,8 @@ function createEnv(
     varInited: new Set(),
     barIndex: 0,
     ta: new TaEngine(),
+    bid: NA,
+    ask: NA,
     callSites: new WeakMap(),
     plotKeys: new WeakMap(),
     plotTitles: new WeakMap(),
@@ -1505,6 +1523,27 @@ function beginBar(env: Env, bar: OHLCVBar, i: number): void {
     tClose = Math.trunc(t) + 86_400_000;
   }
   pushNamedSeries(env, "time_close", tClose);
+  // Python host: Feb 2025 bid/ask carry-forward (only meaningful on 1T, but
+  // ingested from any bar dict; omitted quotes keep the last value, a present
+  // non-finite value resets to na — never invent a quote).
+  const sanitizeQuote = (v: number | undefined): Cell =>
+    typeof v === "number" && Number.isFinite(v) ? v : NA;
+  if (bar.bid !== undefined) env.bid = sanitizeQuote(bar.bid);
+  if (bar.ask !== undefined) env.ask = sanitizeQuote(bar.ask);
+  env.ctx.bid = env.bid;
+  env.ctx.ask = env.ask;
+  // Nov 2026 aggressor detection: only meaningful on the 1T tick timeframe.
+  // A per-bar `aggressor_side` dict value (1/2) is exposed there; every other
+  // timeframe and any absent / unknown value stays na (never invent).
+  let aggressor: Cell = NA;
+  if (
+    (env.timeframe ?? "").trim().toUpperCase() === "1T" &&
+    bar.aggressor_side !== undefined &&
+    (bar.aggressor_side === 1 || bar.aggressor_side === 2)
+  ) {
+    aggressor = bar.aggressor_side;
+  }
+  env.ctx.aggressor_side = aggressor;
   env.ctx.bar_index = i;
   env.ctx.last_bar_index = env.barCount - 1;
   env.ctx.last_bar_time = env.lastBarTime;
@@ -1810,6 +1849,14 @@ function bindName(env: Env, id: string, value: Value): void {
 }
 
 function unpackTuple(target: Tuple, value: Value, env: Env): void {
+  // Python `_StubLib.__iter__` pads to eight `na` slots so multi-assign
+  // unpacking of a stub binds every destination to na.
+  if (isPineImportStub(value)) {
+    for (const elt of target.elts) {
+      if (elt?.kind === "Name") bindName(env, elt.id, NA);
+    }
+    return;
+  }
   if (!isTuple(value)) return;
   const n = Math.min(target.elts.length, value.elts.length);
   for (let i = 0; i < n; i++) {
@@ -1879,6 +1926,15 @@ function applyBinOp(kind: string, leftV: Value, rightV: Value): Value {
   // Checked on the raw values: strings are valid Add operands (unwrap maps
   // them to NA as non-cells).
   if (leftV == null || rightV == null) return NA;
+  // Python `_StubLib.__add__/__radd__/__sub__/__rsub__` yield the other
+  // operand (stub + stub → the other stub).
+  if (kind === "Add" || kind === "Sub") {
+    const lStub = isPineImportStub(leftV);
+    const rStub = isPineImportStub(rightV);
+    if (lStub && rStub) return leftV;
+    if (lStub) return rightV;
+    if (rStub) return leftV;
+  }
   if (
     kind === "Add" &&
     (typeof leftV === "string" || typeof rightV === "string")
@@ -2125,6 +2181,9 @@ function execStmt(
 }
 
 function isTruthy(v: Cell): boolean {
+  // Python `_StubLib.__bool__` is False — an unresolved-import stub never
+  // satisfies `if` / `and` / `or`.
+  if (isPineImportStub(v)) return false;
   return v != null && v !== 0;
 }
 
@@ -2513,6 +2572,9 @@ function evalAttribute(node: Attribute, env: Env): Value {
     if (typeof v === "number" || v === null || typeof v === "string")
       return v as Value;
     if (v instanceof UdtInstance || v instanceof EnumMember) return v;
+    // Unresolved-import stub held in a field (Python `_StubLib` chains
+    // through UDT fields: `b.s.pivots.size()` is 0, not na).
+    if (isPineImportStub(v)) return v;
     return NA;
   }
   if (obj instanceof UdtType && node.attr === "new") return obj;
@@ -2521,11 +2583,16 @@ function evalAttribute(node: Attribute, env: Env): Value {
   }
   if (obj instanceof LibraryModule) {
     const exp = obj.get(node.attr);
-    if (exp === undefined) return NA;
+    // Python `_StubLib.__getattr__`: unresolved-import member access resolves
+    // to the chainable stub, never na.
+    if (exp === undefined) {
+      return obj.stubImport ? importStubFor(obj) : NA;
+    }
     if (isUdfDef(exp)) return exp;
     if (typeof exp === "function") return NA;
     return exp as Value;
   }
+  if (isPineImportStub(obj)) return stubMember(obj, node.attr);
   if (isTaRecord(obj)) return taRecordField(obj, node.attr);
   if (isChartPoint(obj)) return chartPointField(obj, node.attr);
   return NA;
@@ -2743,6 +2810,9 @@ function evalCall(node: Call, env: Env): Value {
   const callee = unwrapSpecialize(node.func);
   if (callee.kind === "Attribute") {
     const obj = evalExpr(callee.value, env);
+    if (isPineImportStub(obj)) {
+      return stubMemberCall(obj, callee.attr);
+    }
     if (obj instanceof LibraryModule) {
       return evalLibraryMemberCall(obj, callee.attr, node, env);
     }
@@ -2768,6 +2838,11 @@ function evalCall(node: Call, env: Env): Value {
       }
       return obj.newInstance(overrides);
     }
+  }
+  if (callee.kind === "Name") {
+    // Python `_StubLib.__call__`: calling a bound stub directly returns it.
+    const bound = ctxGet(env, callee.id);
+    if (isPineImportStub(bound)) return bound;
   }
   const fname = callName(node);
   const site = siteKey(node, env);
@@ -3376,6 +3451,7 @@ function emptyCompileResult(
   n: number,
   error: string,
   extra?: Pick<RuntimeResult, "auto_backend" | "compile_fallback_reason">,
+  errorKind: "compile" | "runtime" = "compile",
 ): RuntimeResult {
   return {
     series: {},
@@ -3386,7 +3462,7 @@ function emptyCompileResult(
     script_type: "indicator",
     mode: "compile",
     error,
-    error_kind: "compile",
+    error_kind: errorKind,
     ...extra,
   };
 }
@@ -3448,6 +3524,7 @@ function packCompiled(
   ohlcv: OHLCVBar[],
   inputs?: InputOverrides,
   libraries?: LibraryRegistry,
+  timeframe?: string | null,
 ): RuntimeResult {
   const compiled = compileScript(source, {
     getLibrary: (ns, name, ver) => libraries?.getSource(ns, name, ver) ?? null,
@@ -3463,6 +3540,10 @@ function packCompiled(
     cols.time,
     {
       inputs,
+      timeframe: timeframe ?? null,
+      // Per-bar host columns (`aggressor_side` / `bid` / `ask`) mirror the
+      // interpret beginBar ingest so both backends agree.
+      hostColumns: buildHostColumns(ohlcv, timeframe, compiled.hostColumnNames),
     },
   ) as Record<string, unknown> & {
     __events?: StrategyEvent[];
@@ -3520,16 +3601,34 @@ function packCompiled(
 function runCompiled(
   source: string,
   ohlcv: OHLCVBar[],
-  host: { inputs?: InputOverrides; libraries?: LibraryRegistry },
+  host: {
+    inputs?: InputOverrides;
+    libraries?: LibraryRegistry;
+    timeframe?: string | null;
+  },
 ): RuntimeResult {
   const elig = compileEligible(source);
   if (!elig.ok)
     return emptyCompileResult(ohlcv.length, elig.reason ?? "ineligible");
   try {
-    return packCompiled(source, ohlcv, host.inputs, host.libraries);
+    return packCompiled(
+      source,
+      ohlcv,
+      host.inputs,
+      host.libraries,
+      host.timeframe,
+    );
   } catch (err) {
+    // Compile emit / load failures are "compile"; a RuntimeError raised by
+    // the generated code at run time is "runtime" (Python error_kind parity
+    // for dual-host feed errors like `time()` on a finer timeframe).
     const msg = err instanceof CompileError ? err.message : formatRunError(err);
-    return emptyCompileResult(ohlcv.length, msg);
+    return emptyCompileResult(
+      ohlcv.length,
+      msg,
+      undefined,
+      err instanceof CompileError ? "compile" : "runtime",
+    );
   }
 }
 
@@ -3551,7 +3650,13 @@ function runAuto(
   const elig = compileEligible(source);
   if (elig.ok) {
     try {
-      const compiled = packCompiled(source, ohlcv, host.inputs, host.libraries);
+      const compiled = packCompiled(
+        source,
+        ohlcv,
+        host.inputs,
+        host.libraries,
+        host.timeframe,
+      );
       compiled.auto_backend = "compile";
       return compiled;
     } catch (err) {
@@ -4808,7 +4913,12 @@ function evalArrayCall(
     return NA;
   }
   if (fname === "array.size") {
-    const arr = asArray(evalExpr(callArg(node.args, 0, ["id"]), env));
+    const raw = evalExpr(callArg(node.args, 0, ["id"]), env);
+    // Python `_builtin_array_size`: an unresolved-import stub is an empty
+    // collection — 0, matching the method form `stub.size()` (the stub's
+    // `__iter__` pads to 8 for unpacking and must not leak here).
+    if (isPineImportStub(raw)) return 0;
+    const arr = asArray(raw);
     return arr ? arr.size() : NA;
   }
   if (fname === "array.pop") {
@@ -6946,7 +7056,9 @@ function evalTimeCall(
     const ms = calendarMs(node, env);
     return ms == null ? NA : timeTradingDay(ms);
   }
-  if (fname === "time_close") return barTimeClose(env);
+  if (fname === "time" || fname === "time_close") {
+    return evalTimeBuiltin(fname, node, env);
+  }
   if (fname === "timenow") {
     const seeded = env.ctx.timenow;
     if (typeof seeded === "number" && Number.isFinite(seeded)) return seeded;
@@ -6958,11 +7070,99 @@ function evalTimeCall(
   return undefined;
 }
 
-function barTimeClose(env: Env): number {
-  const close = env.ctx.time_close;
-  if (typeof close === "number" && Number.isFinite(close)) return close;
-  const open = env.ctx.time;
-  return typeof open === "number" && Number.isFinite(open) ? open : 0;
+/**
+ * Newest-first `time` / `time_close` history sample (Python
+ * `_series_time_sample`). Past the oldest sample returns the oldest; a
+ * negative (forward) shift clamps to the current bar — the chart series has
+ * no future samples. Non-finite / missing samples are null.
+ */
+function seriesTimeSample(
+  env: Env,
+  key: string,
+  offset: number,
+): number | null {
+  const s = env.series.get(key);
+  if (s == null) return null;
+  const size = s.length;
+  if (size === 0) return null;
+  let idx = offset;
+  if (idx < 0) idx = 0;
+  else if (idx >= size) idx = size - 1;
+  const v = s.get(idx);
+  if (v == null || typeof v !== "number" || !Number.isFinite(v)) return null;
+  return Math.trunc(v);
+}
+
+const TIME_KW = new Set([
+  "timeframe",
+  "session",
+  "timezone",
+  "timeframe_bars_back",
+  "bars_back",
+]);
+
+/**
+ * Python `_eval_time_builtin` — shared `time()` / `time_close()` body.
+ * Positional `(timeframe, session, timezone, bars_back, timeframe_bars_back)`;
+ * chart `bars_back` shifts the chart bar first, then `timeframe_bars_back`
+ * shifts by that many bars of the selected timeframe (positive = past,
+ * negative = expected forward). Session and timezone are accepted but do not
+ * change the bucket.
+ */
+function evalTimeBuiltin(fname: string, node: Call, env: Env): Value {
+  const pos: Array<Cell | string> = [];
+  const kw: Record<string, Cell | string> = {};
+  for (const a of asArgs(node.args)) {
+    const name = argKeyword(a);
+    const raw = evalExpr(a.value, env);
+    const v = typeof raw === "string" ? raw : unwrap(raw);
+    if (name != null) kw[name] = v;
+    else pos.push(v);
+  }
+  let extra: string | null = null;
+  if (pos.length > 5) {
+    extra = "extra arguments";
+  } else {
+    for (const key of Object.keys(kw)) {
+      if (!TIME_KW.has(key)) {
+        extra = key;
+        break;
+      }
+    }
+  }
+  const supplied = pos.length > 0 || "timeframe" in kw;
+  const tf = pos[0] ?? kw.timeframe;
+  const barsBack = pos[3] ?? kw.bars_back;
+  const tfBarsBack = pos[4] ?? kw.timeframe_bars_back;
+  const barOpen = num(env.ctx.time) ?? 0;
+  const chartClose = num(env.ctx.time_close) ?? 0;
+  let openAt = barOpen;
+  let closeAt = chartClose;
+  const n = coerceBarsBack(barsBack);
+  if (n != null) {
+    const offset = Math.max(0, n);
+    const openSample = seriesTimeSample(env, "time", offset);
+    if (openSample != null) {
+      openAt = openSample;
+      if (fname === "time_close") {
+        const closeSample = seriesTimeSample(env, "time_close", offset);
+        if (closeSample != null) closeAt = closeSample;
+      }
+    }
+  }
+  const chartPeriod =
+    env.timeframe == null || env.timeframe === "" ? "D" : env.timeframe;
+  return evalTimeFeedCall({
+    func: fname,
+    barOpen: openAt,
+    chartClose: closeAt,
+    timeframe: tf,
+    timeframeSupplied: supplied,
+    timeframeBarsBack: tfBarsBack,
+    close: fname === "time_close",
+    chartPeriod,
+    extra,
+  });
 }
 
 function timeframeChange(node: Call, env: Env): Cell {
@@ -6993,6 +7193,32 @@ function calendarMs(node: Call, env: Env): number | null {
   return timestampToMs(unwrap(evalExpr(arg, env)));
 }
 
+/** Fresh chainable stub for an unresolved import (Python `_StubLib(path)`). */
+function importStubFor(mod: LibraryModule): PineImportStub {
+  const ns = mod.namespace ?? "";
+  const version = mod.version == null ? "" : String(mod.version);
+  return new PineImportStub(`${ns}/${mod.title}/${version}`);
+}
+
+/**
+ * Python `_StubLib.__getattr__`: `size` / `length` / `len` resolve to a
+ * callable 0 (the stub models an empty collection so `z.pivots.size() < 2`
+ * reaches the script's own `runtime.error` path); every other member is the
+ * chainable stub itself.
+ */
+function stubMember(stub: PineImportStub, attr: string): Value {
+  if (attr === "size" || attr === "length" || attr === "len") {
+    return (): number => 0;
+  }
+  return stub;
+}
+
+/** Python `_StubLib.__getattr__(…)(…)`: 0 for size/length/len, else the stub. */
+function stubMemberCall(stub: PineImportStub, attr: string): Value {
+  if (attr === "size" || attr === "length" || attr === "len") return 0;
+  return stub;
+}
+
 function evalLibraryMemberCall(
   mod: LibraryModule,
   attr: string,
@@ -7003,6 +7229,10 @@ function evalLibraryMemberCall(
   if (exp === undefined) {
     const stub = STUB_KNOWN_EXPORTS[attr];
     if (stub) return callStubExport(stub, node, env);
+    // Python `_StubLib`: unresolved imports resolve unknown members to a
+    // chainable stub, never na — `lib.newInstance()` degrades to empty
+    // behaviour so the rest of the script can still evaluate.
+    if (mod.stubImport) return importStubFor(mod);
     return NA;
   }
   if (isUdfDef(exp)) return evalUdf(exp, node, env);

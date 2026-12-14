@@ -37,7 +37,7 @@
 ---
 
 title: "PyneTS missing features"
-description: "What still differs between @hoox-sh/pyne-ts and Python pynescript.runtime, and what closed recently. All PYNE-registered builtins resolve (942 as of PYNE 0.7.6)."
+description: "What still differs between @hoox-sh/pyne-ts and Python pynescript.runtime, and what closed recently. All PYNE-registered builtins resolve (942 as of PYNE 0.7.7)."
 ---
 
 # PyneTS missing features
@@ -46,7 +46,7 @@ description: "What still differs between @hoox-sh/pyne-ts and Python pynescript.
 
 This page tracks what `@hoox-sh/pyne-ts` still does not match in Python `pynescript.runtime`. The oracle is Python `Runtime.run` on the same source and the same bars. It is not a TradingView® certification list.
 
-As of **0.13.0** against **PYNE 0.7.6**, **all 942 names registered by PYNE's `BuiltinEvaluator` resolve** on both interpret and JS compile. The gap list is no longer a wall of absent builtins — it is the short set of behavioral divergences in [PARITY.md](https://github.com/hoox-sh/pyne-ts/blob/main/PARITY.md) plus the intentionally absent host features below. If this page and PARITY.md disagree, PARITY.md wins.
+As of the current **Unreleased** build against **PYNE 0.7.7**, **all 942 names registered by PYNE's `BuiltinEvaluator` resolve** on both interpret and JS compile (the Nov 2026 aggressor names are context constants / bare series in PYNE too, so the registered count is unchanged). The gap list is no longer a wall of absent builtins — it is the short set of behavioral divergences in [PARITY.md](https://github.com/hoox-sh/pyne-ts/blob/main/PARITY.md) plus the intentionally absent host features below. If this page and PARITY.md disagree, PARITY.md wins.
 
 ## Conceptual model
 
@@ -78,6 +78,11 @@ Do not re-open these as missing.
 | Footprint | `request.footprint` Python mock on interpret and compile. `footprint.*` and `volume_row.*` accessors. `request.seed` seeds the mock RNG. Missing id is `0` / empty / `na` as Python. |
 | Strategy | `strategy.cash` is free cash tagged `_pine_qty_type="cash"`; `account_currency`, `position_entry_name`, `default_entry_qty`, `convert_to_*`, `max_contracts_held_*`, closed/open trade time/comment/drawdown/runup/commission/capital_held/`first_index`; `oca.*`, `direction.*`, `commission.*` constants; zero-arg series calls (`strategy.netprofit()`). Market orders fill at the **next** bar's open (PYNE 0.6.29 reference-Pine flow), on interpret and compile. |
 | Drawings | Getters, remaining setters, `*.all`, `*.copy`, remaining deletes, `chart.point.*`, `line.fill`, on interpret and compile. Constructor coords snapshot so getters after `new` are not `na`. |
+| PYNE 0.7.7 — `time()` / `time_close()` | Full `_eval_time_call` resolver on both hosts: coarser-timeframe UTC bucket start (`time_close` the bucket end), chart-equivalent chart stamps, `bars_back` (chart-series shift, clamped) applied before `timeframe_bars_back` (bucket-width shift, negative = expected forward). Session / timezone accepted-but-ignored; finer / unknown / `na` timeframes, unknown kwargs, and > 5 positional args raise the shared feed error with identical messages and `error_kind: "runtime"`. |
+| PYNE 0.7.7 — aggressor detection (Nov 2026) | `aggressor.buy` = 1 / `aggressor.sell` = 2 constants; bare `aggressor_side` series ingested from per-bar dict values only on the `1T` timeframe, `na` otherwise. |
+| PYNE 0.7.7 — bid/ask ingestion (Feb 2025) | Per-bar `bid` / `ask` keys carry forward until the next quote; a present non-finite value resets to `na`. Transported to compile mode as host columns. |
+| PYNE 0.7.7 — generic host columns | `aggressor_side` / `bid` / `ask` travel into compiled scripts as `<name>_arr` parameters (Python `host_columns.py` / `_host_extra_columns`); compile also receives the chart timeframe per run (Python `set_chart_timeframe`), so `timeframe.*` is dynamic. |
+| PYNE 0.7.7 — unresolved-import stubs | Unknown `alias.ctor(...)` resolves to Python's chainable `_StubLib`: `size()` / `length()` / `len()` are 0 (also through UDT stub fields), `array.size(stub)` matches the method form, `.update()` is `na` (not a `TypeError`), stubs are falsy, unpack to `na`, and `+` / `-` yield the other operand. Genuine `na` array ids stay `na` in `array.size` on both hosts. |
 
 `ta.rci` with length under 2 is a runtime error whose message contains `ta.rci length must be at least 2`.
 

@@ -1,7 +1,7 @@
 # PyneTS ↔ PYNE parity status
 
 Source of truth: local `pynescript` checkout (`$PYNESCRIPT_ROOT`, default
-`/home/jango/Git/pynescript`). This snapshot was verified against **PYNE 0.7.6**.
+`/home/jango/Git/pynescript`). This snapshot was verified against **PYNE 0.7.7**.
 
 The Python probe in `test/helpers/python_runtime.ts` runs a wrapper that puts
 `$PYNESCRIPT_ROOT/src` on `PYTHONPATH`, so parity tests always import the local
@@ -9,9 +9,41 @@ source tree — never a `pynescript` release installed in `.venv`.
 
 ## Verified
 
-`bun test` and `bun run typecheck` are green against 0.7.6.
+`bun test` and `bun run typecheck` are green against 0.7.7.
 
-Latest parity delta (recorded against 0.7.6):
+Latest parity delta (recorded against 0.7.7):
+
+- **`time()` / `time_close()` full resolver** (PYNE `_eval_time_call` /
+  `_eval_time_builtin`): a coarser timeframe returns the UTC fixed-width
+  bucket start (`time_close` the bucket end); the chart timeframe returns the
+  chart stamp. `bars_back` shifts the chart bar first (series history with
+  clamping), then `timeframe_bars_back` shifts by that many bars of the
+  selected timeframe (positive = past, negative = expected forward).
+  Session / timezone are accepted-but-ignored. Finer / unknown timeframes,
+  `na` timeframes, unknown kwargs, and > 5 positional args raise the shared
+  feed error (`time() cannot use … on this bar feed`) with identical
+  messages and `error_kind: "runtime"` on both hosts.
+- **Aggressor detection** (Nov 2026): `aggressor.buy` = 1 / `aggressor.sell`
+  = 2 constants, and the bare `aggressor_side` series — ingested from a
+  per-bar `aggressor_side` dict value only on the `1T` timeframe, `na`
+  everywhere else (never invent).
+- **Bid / ask ingestion** (Feb 2025): per-bar `bid` / `ask` keys carry
+  forward until the next quote; a present non-finite value resets to `na`.
+- **Generic host columns** (PYNE `host_columns.py`): `aggressor_side` /
+  `bid` / `ask` transport into compiled scripts as `<name>_arr` parameters
+  built from the bars (Python `_host_extra_columns`), so bare-name reads
+  agree on both backends. Compile now also receives the chart timeframe per
+  run (Python `set_chart_timeframe`), making `timeframe.period` /
+  `timeframe.*` flags dynamic instead of static-daily.
+- **Unresolved-import stub semantics** (Python `_StubLib`): an unknown
+  `alias.ctor(...)` resolves to a chainable empty-collection stub whose
+  `size()` / `length()` / `len()` are `0` (including stubs held in UDT
+  fields, `b.s.pivots.size()`), `array.size(stub)` matches the method form
+  (`0`), `stub.update()` is `na` instead of a `TypeError`, stubs are falsy,
+  unpack to `na` slots, and `+` / `-` yield the other operand. A genuine
+  `na` array id stays `na` in `array.size` on both hosts.
+
+Previous parity delta (recorded against 0.7.6):
 
 - `dayofyear` added (`datetime.timetuple().tm_yday`), interpret + compile,
   bare and `dayofyear(time)`.
@@ -93,7 +125,10 @@ test (`test/interpret_wave11.test.ts` … `test/interpret_wave14.test.ts`).
 
 ## Coverage
 
-All **942** names registered by PYNE's 0.7.6 `BuiltinEvaluator` resolve in PyneTS.
+All **942** names registered by PYNE's 0.7.7 `BuiltinEvaluator` resolve in
+PyneTS. The Nov 2026 aggressor names (`aggressor.buy` / `aggressor.sell` /
+`aggressor_side`) are context constants and bare series in PYNE too — not
+dispatch builtins — so the registered count is unchanged from 0.7.6.
 The literal scan still lists a few names that are handled structurally rather
 than by a quoted dispatch key:
 
@@ -103,6 +138,9 @@ than by a quoted dispatch key:
 - `syminfo.ticker`, `timeframe.period` / `main_period` / `multiplier` /
   `is*` — `Attribute` evaluation.
 - `last_bar_time` — bare series name resolved from the bar context.
+- `aggressor_side`, `bid`, `ask` — per-bar host columns
+  (`src/runtime/host_columns.ts`); context values on interpret, generated
+  `<name>_arr[__bar_idx]` parameters on compile.
 
 ## History-list semantics
 
