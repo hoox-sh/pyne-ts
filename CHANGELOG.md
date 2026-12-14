@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-14
+
 ### Added — PYNE 0.7.7 parity
 
 - **`time()` / `time_close()` full resolver** on both backends (Python
