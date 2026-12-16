@@ -48,7 +48,7 @@ jobs:
           echo "image version: $VERSION"
 
       - name: Build (load, no push)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
@@ -109,7 +109,7 @@ jobs:
             type=raw,value=latest
 
       - name: Build and push (linux/amd64 + linux/arm64) with provenance + SBOM
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
