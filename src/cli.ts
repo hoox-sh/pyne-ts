@@ -28,6 +28,7 @@ import {
 export type RunMode = "interpret" | "compile" | "auto";
 
 export const MAX_BARS = 100_000;
+export const MAX_INDENT = 8;
 
 export class UsageError extends Error {
   readonly exitCode = 2;
@@ -61,8 +62,11 @@ function ioCode(err: unknown): string {
 
 /** Resolve only the path the user typed (cwd-relative or absolute). No search path. */
 export function resolveUserFile(file: string): string {
-  if (file == null || file === "" || file.includes("\0")) {
+  if (file == null || file === "") {
     throw new UsageError("error: missing file");
+  }
+  if (file.includes("\0")) {
+    throw new UsageError("error: invalid file path");
   }
   if (isAbsolute(file)) return file;
   return resolve(process.cwd(), file);
@@ -170,6 +174,17 @@ function requireNumber(raw: string | undefined, flag: string): number {
   return n;
 }
 
+function requireNonNegativeNumber(
+  raw: string | undefined,
+  flag: string,
+): number {
+  const n = requireNumber(raw, flag);
+  if (n < 0) {
+    throw new UsageError(`error: ${flag} requires a non-negative number`);
+  }
+  return n;
+}
+
 function takeValue(
   args: string[],
   i: number,
@@ -198,7 +213,8 @@ export function parseArgs(argv: string[]): {
   pyramiding: number | undefined;
 } {
   const args = argv.slice(2);
-  const cmd = args[0] ?? "help";
+  const start = args[0] === "--" ? 1 : 0;
+  const cmd = args[start] ?? "help";
 
   let file: string | undefined;
   let bars = 20;
@@ -209,9 +225,14 @@ export function parseArgs(argv: string[]): {
   let commission: number | undefined;
   let slippage: number | undefined;
   let pyramiding: number | undefined;
-  for (let i = 1; i < args.length; i++) {
+  let endOfOptions = false;
+  for (let i = start + 1; i < args.length; i++) {
     const a = args[i]!;
-    if (a === "--help" || a === "-h") {
+    if (!endOfOptions && a === "--") {
+      endOfOptions = true;
+      continue;
+    }
+    if (!endOfOptions && (a === "--help" || a === "-h")) {
       return {
         cmd: "help",
         file: undefined,
@@ -225,27 +246,27 @@ export function parseArgs(argv: string[]): {
         pyramiding,
       };
     }
-    if (a === "--json") {
+    if (!endOfOptions && a === "--json") {
       json = true;
       continue;
     }
-    if (a === "--full") {
+    if (!endOfOptions && a === "--full") {
       full = true;
       continue;
     }
-    if (a === "--mode" || a.startsWith("--mode=")) {
+    if (!endOfOptions && (a === "--mode" || a.startsWith("--mode="))) {
       const got = takeValue(args, i, "--mode");
       mode = requireMode(got.raw);
       i = got.next;
       continue;
     }
-    if (a === "--bars" || a.startsWith("--bars=")) {
+    if (!endOfOptions && (a === "--bars" || a.startsWith("--bars="))) {
       const got = takeValue(args, i, "--bars");
       bars = clampBars(requireUint(got.raw, "--bars"));
       i = got.next;
       continue;
     }
-    if (a === "--indent" || a.startsWith("--indent=")) {
+    if (!endOfOptions && (a === "--indent" || a.startsWith("--indent="))) {
       const got = takeValue(args, i, "--indent");
       if (got.raw == null || !/^\d+$/.test(got.raw)) {
         throw new UsageError("error: --indent requires an integer");
@@ -254,28 +275,35 @@ export function parseArgs(argv: string[]): {
       if (!Number.isFinite(indent) || !Number.isSafeInteger(indent)) {
         throw new UsageError("error: --indent requires an integer");
       }
+      indent = Math.min(MAX_INDENT, indent);
       i = got.next;
       continue;
     }
-    if (a === "--commission" || a.startsWith("--commission=")) {
+    if (
+      !endOfOptions &&
+      (a === "--commission" || a.startsWith("--commission="))
+    ) {
       const got = takeValue(args, i, "--commission");
-      commission = requireNumber(got.raw, "--commission");
+      commission = requireNonNegativeNumber(got.raw, "--commission");
       i = got.next;
       continue;
     }
-    if (a === "--slippage" || a.startsWith("--slippage=")) {
+    if (!endOfOptions && (a === "--slippage" || a.startsWith("--slippage="))) {
       const got = takeValue(args, i, "--slippage");
-      slippage = requireNumber(got.raw, "--slippage");
+      slippage = requireNonNegativeNumber(got.raw, "--slippage");
       i = got.next;
       continue;
     }
-    if (a === "--pyramiding" || a.startsWith("--pyramiding=")) {
+    if (
+      !endOfOptions &&
+      (a === "--pyramiding" || a.startsWith("--pyramiding="))
+    ) {
       const got = takeValue(args, i, "--pyramiding");
       pyramiding = requireUint(got.raw, "--pyramiding");
       i = got.next;
       continue;
     }
-    if (a.startsWith("-") && a !== "-")
+    if (!endOfOptions && a.startsWith("-") && a !== "-")
       throw new UsageError(`error: unknown argument: ${a}`);
     if (file != null) throw new UsageError(`error: unexpected argument: ${a}`);
     file = a;
@@ -327,8 +355,7 @@ function format(ui: Rich, source: string): void {
   }
   if (!text.endsWith("\n")) text += "\n";
   if (ui.enabled) {
-    ui.write(highlightPine(text.replace(/\n$/, ""), ui));
-    ui.write("");
+    ui.write(highlightPine(text, ui));
   } else {
     process.stdout.write(text);
   }
@@ -336,7 +363,7 @@ function format(ui: Rich, source: string): void {
 
 function prettyAstDump(text: string, indent: number): string {
   const step = Number.isFinite(indent)
-    ? Math.max(0, Math.min(8, Math.trunc(indent)))
+    ? Math.max(0, Math.min(MAX_INDENT, Math.trunc(indent)))
     : 2;
   if (step === 0) return text;
   let out = "";
@@ -393,11 +420,11 @@ function dumpAst(
     fail(ui, err instanceof Error ? err.message : String(err), 1);
   }
   const raw = dump(tree, { annotate_fields: true });
+  const text = indent > 0 ? prettyAstDump(raw, indent) : raw;
   if (!ui.enabled) {
-    process.stdout.write(`${raw}\n`);
+    process.stdout.write(`${text}\n`);
     return;
   }
-  const text = indent > 0 ? prettyAstDump(raw, indent) : raw;
   const lines = text.split("\n");
   const shown = full ? lines : lines.slice(0, DUMP_RICH_MIN_LINES);
   ui.panel("dump", shown);
@@ -421,9 +448,11 @@ function runJson(out: RuntimeOut): void {
     drawings?: DrawingLike[];
     fills?: RuntimeFill[];
     alerts?: AlertLike[];
+    strategy?: RuntimeOut["strategy"];
     compile_fallback_reason?: string;
     auto_backend?: RuntimeOut["auto_backend"];
     error?: string;
+    error_kind?: string;
   } = {
     plots: out.plots,
     series: out.series,
@@ -435,10 +464,12 @@ function runJson(out: RuntimeOut): void {
   if (out.drawings != null) payload.drawings = out.drawings;
   if (out.fills != null) payload.fills = out.fills;
   if (out.alerts != null) payload.alerts = out.alerts;
+  if (out.strategy != null) payload.strategy = out.strategy;
   if (out.compile_fallback_reason != null)
     payload.compile_fallback_reason = out.compile_fallback_reason;
   if (out.auto_backend != null) payload.auto_backend = out.auto_backend;
   if (out.error != null) payload.error = out.error;
+  if (out.error_kind != null) payload.error_kind = out.error_kind;
   writeJson(payload);
   if (out.error != null) process.exit(1);
 }
@@ -508,6 +539,39 @@ function drawingText(d: DrawingLike): string {
   return t == null || t === "" ? "—" : String(t);
 }
 
+function printStrategy(
+  ui: Rich,
+  strategy: RuntimeOut["strategy"] | undefined,
+): void {
+  if (strategy == null) return;
+  ui.write("");
+  ui.table(
+    ["strategy", "value"],
+    [
+      ["netprofit", fmtNum(strategy.netprofit)],
+      ["equity", fmtNum(strategy.equity)],
+      ["closed trades", String(strategy.closedtrades)],
+      ["win / loss", `${strategy.wintrades} / ${strategy.losstrades}`],
+      ["max drawdown", fmtNum(strategy.maxDrawdown)],
+    ],
+  );
+}
+
+function printFills(ui: Rich, fills: RuntimeFill[] | undefined): void {
+  if (!Array.isArray(fills) || fills.length === 0) return;
+  ui.write("");
+  ui.table(
+    ["bar", "id", "side", "qty", "price"],
+    fills.map((f) => [
+      ui.paint("muted", Number.isFinite(f.bar) ? String(f.bar) : "—"),
+      ui.paint("accent", String(f.id || "—")),
+      ui.paint("fg", String(f.side || "—")),
+      ui.paint("muted", fmtNum(f.qty)),
+      ui.paint("fg", fmtNum(f.price)),
+    ]),
+  );
+}
+
 function printDrawings(ui: Rich, drawings: DrawingLike[] | undefined): void {
   if (!Array.isArray(drawings) || drawings.length === 0) return;
   ui.write("");
@@ -565,7 +629,9 @@ function runPretty(
     });
     ui.table(["plot", "n", "last", "spark"], rows);
   }
+  printStrategy(ui, out.strategy);
   printEvents(ui, out.events);
+  printFills(ui, out.fills);
   printDrawings(ui, out.drawings);
   printAlerts(ui, out.alerts);
 }
@@ -652,7 +718,17 @@ function info(ui: Rich, asJson: boolean): void {
   );
 }
 
+function installStreamGuards(): void {
+  const onError = (err: unknown): void => {
+    if (ioCode(err) === "EPIPE") process.exit(0);
+    process.exit(1);
+  };
+  process.stdout.on("error", onError);
+  process.stderr.on("error", onError);
+}
+
 function main(): void {
+  installStreamGuards();
   const raw = process.argv;
   const ui = new Rich(useRich(raw));
   const argv = stripFlags(raw);
@@ -667,10 +743,12 @@ function main(): void {
   const { cmd, file, bars, json, indent, full, mode } = parsed;
   const broker = brokerFromFlags(parsed);
   if (cmd === "help" || cmd === "-h" || cmd === "--help") {
+    if (file != null) failUsage(ui, `error: unexpected argument: ${file}`);
     ui.help();
     return;
   }
   if (cmd === "info") {
+    if (file != null) failUsage(ui, `error: unexpected argument: ${file}`);
     info(ui, json);
     return;
   }

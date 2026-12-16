@@ -7,7 +7,7 @@
 
 **TypeScript / Bun library for Pine Script — parse, unparse, interpret, compile, and stream.**
 
-**0.14.0** · npm [`@hoox-sh/pyne-ts`](https://www.npmjs.com/package/@hoox-sh/pyne-ts)
+**0.15.0** · npm [`@hoox-sh/pyne-ts`](https://www.npmjs.com/package/@hoox-sh/pyne-ts)
 
 <div align="center">
 
@@ -54,7 +54,7 @@ Python [`pynescript.runtime`](https://github.com/hoox-sh/pyne) is the **source o
 | Parity target                 | **PYNE 0.7.7**                                                                       |
 | Bundles                       | index **1.3 MB** · browser **765 kB** · parser-only **587 kB** (browser: **336 kB**) |
 | Engines                       | interpret · JS compile (`new Function`) · auto                                       |
-| Package                       | `@hoox-sh/pyne-ts` **0.14.0**, AGPL-3.0-or-later, Node 20+ (library) · Bun (CLI)     |
+| Package                       | `@hoox-sh/pyne-ts` **0.15.0**, AGPL-3.0-or-later, Node 20+ (library) · Bun (CLI)     |
 
 ---
 
@@ -160,12 +160,12 @@ A reachability test now asserts that every descriptor is routed through `EXTRA_T
 
 | Channel                 | Install                                                                               | Status                                                                                               |
 | ----------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| npm (library + CLI)     | `npm install @hoox-sh/pyne-ts`                                                        | ✅ live (`latest` = 0.14.0)                                                                          |
+| npm (library + CLI)     | `npm install @hoox-sh/pyne-ts`                                                        | ✅ live (`latest` = 0.15.0)                                                                          |
 | Bun                     | `bun add @hoox-sh/pyne-ts` · `bunx pyne-ts`                                           | ✅ live                                                                                              |
 | CDN (ESM)               | `import ... from "https://esm.sh/@hoox-sh/pyne-ts"`                                   | ✅ live (serves the npm tarball)                                                                     |
-| GitHub Release binaries | `pyne-ts-{linux-x64,linux-arm64,darwin-arm64,windows-x64}.tar.gz`                     | ✅ live (v0.14.0 release assets)                                                                     |
-| `.deb` / `.rpm` assets  | `sudo dpkg -i pyne-ts_*_amd64.deb` · `sudo rpm -i --nosignature pyne-ts-*.x86_64.rpm` | ✅ live (v0.14.0; unsigned)                                                                          |
-| Container image         | `docker pull ghcr.io/hoox-sh/pyne-ts`                                                 | ✅ live (`0.14.0` + `latest`, linux/amd64+arm64)                                                     |
+| GitHub Release binaries | `pyne-ts-{linux-x64,linux-arm64,darwin-arm64,windows-x64}.tar.gz`                     | ✅ live (v0.15.0 release assets)                                                                     |
+| `.deb` / `.rpm` assets  | `sudo dpkg -i pyne-ts_*_amd64.deb` · `sudo rpm -i --nosignature pyne-ts-*.x86_64.rpm` | ✅ live (v0.15.0; unsigned)                                                                          |
+| Container image         | `docker pull ghcr.io/hoox-sh/pyne-ts`                                                 | ✅ live (`0.15.0` + `latest`, linux/amd64+arm64)                                                     |
 | Homebrew (macOS/Linux)  | `brew install hoox-sh/tap/pyne-ts`                                                    | 📝 draft in [`packaging/homebrew-tap/`](packaging/homebrew-tap) — tap not created yet                |
 | Scoop (Windows)         | `scoop install pyne-ts`                                                               | 📝 draft in [`packaging/scoop-bucket/`](packaging/scoop-bucket) — bucket not created yet             |
 | AUR (`pyne-ts-bin`)     | `yay -S pyne-ts-bin`                                                                  | 📝 draft in [`packaging/aur/`](packaging/aur) — not published                                        |
@@ -198,14 +198,14 @@ bunx pyne-ts -- help           # or: bunx --bun pyne-ts -- help
 
 ```html
 <script type="module">
-  import { Runtime } from "https://esm.sh/@hoox-sh/pyne-ts@0.14.0";
+  import { Runtime } from "https://esm.sh/@hoox-sh/pyne-ts@0.15.0";
 </script>
 ```
 
 ```text
-https://esm.sh/@hoox-sh/pyne-ts@0.14.0
-https://unpkg.com/@hoox-sh/pyne-ts@0.14.0
-https://cdn.jsdelivr.net/npm/@hoox-sh/pyne-ts@0.14.0
+https://esm.sh/@hoox-sh/pyne-ts@0.15.0
+https://unpkg.com/@hoox-sh/pyne-ts@0.15.0
+https://cdn.jsdelivr.net/npm/@hoox-sh/pyne-ts@0.15.0
 ```
 
 The package was renamed from `@hoox-sh/pynets` to `@hoox-sh/pyne-ts`; the CDN
@@ -227,7 +227,7 @@ warn; see the release notes at https://github.com/hoox-sh/pyne-ts/releases.
 
 **Docker** — CLI + library in one image. The image runs **Bun** (not Node —
 Node is not installed in it), carries `LICENSE` + `NOTICE` (AGPL), and runs as
-a non-root user. The image is published to `ghcr.io/hoox-sh/pyne-ts` (`0.14.0`
+a non-root user. The image is published to `ghcr.io/hoox-sh/pyne-ts` (`0.15.0`
 and `latest`, linux/amd64 + linux/arm64); to build it yourself instead:
 
 ```bash
@@ -250,7 +250,7 @@ docker run --rm --entrypoint bun pyne-ts -e 'import { parse } from "/app/src/ind
 - Architectures: `linux/amd64` + `linux/arm64` (multi-stage build, BuildKit cache mounts, base pinned by tag + digest).
 - Final stage is slim: production dependencies + `src/` only, non-root (`pyne`, uid 10001). A `dev` target carries the full toolchain and runs the test suite: `docker build --target dev -t pyne-ts-dev . && docker run --rm pyne-ts-dev`.
 - Publishing is tag-gated: [.github/workflows/docker.yml](.github/workflows/docker.yml) builds + smoke-tests on every PR/push to `main`, pushes `linux/amd64` + `linux/arm64` to `ghcr.io/hoox-sh/pyne-ts` **only on `v*` tags** (default `GITHUB_TOKEN`, `packages: write`; provenance + SBOM attestations). `v0.12.1` shipped this way (manifest HTTP 200, both arches).
-- `docker pull ghcr.io/hoox-sh/pyne-ts:0.14.0` (or `:latest`). CI one-liner: `docker run --rm -v "$PWD:/work" -w /work ghcr.io/hoox-sh/pyne-ts check script.pine`
+- `docker pull ghcr.io/hoox-sh/pyne-ts:0.15.0` (or `:latest`). CI one-liner: `docker run --rm -v "$PWD:/work" -w /work ghcr.io/hoox-sh/pyne-ts check script.pine`
 - **AGPL source offer:** for any published tag, the corresponding source is the Git tag the image was built from — the `org.opencontainers.image.source` and `org.opencontainers.image.revision` labels point at it. If you redistribute the image, keep `LICENSE` + `NOTICE` with it.
 
 Browser note: `mode: "compile"` uses `new Function`, so it needs a CSP
@@ -482,20 +482,23 @@ bunx pyne-ts -- dump script.pine --rich --full
 bunx pyne-ts -- info
 ```
 
-Put `--rich` / `--plain` **after** the command so `bun run` does not swallow them. `--plain` wins over leftover `FORCE_COLOR`. Exit codes: `0` ok, `1` syntax/runtime, `2` usage.
+Put `--rich` / `--plain` **after** the command so `bun run` does not swallow them. `--plain` (alias `--no-color`) wins over leftover `FORCE_COLOR`. Exit codes: `0` ok, `1` syntax/runtime, `2` usage.
 
-`run` prints a sparkline + last-value row per plot, a strategy events table when present, and drawings/alerts when present. `--plain` is machine JSON.
+`run` prints a sparkline + last-value row per plot, a strategy summary, events and fills tables when present, and drawings/alerts when present. `--plain` is machine JSON.
 
-| Flag             | Effect                                                 |
-| ---------------- | ------------------------------------------------------ |
-| `--bars N`       | Synthetic bar count for `run` (default 20, max 100000) |
-| `--commission N` | Broker commission fraction (`0.001` = 0.1%)            |
-| `--slippage N`   | Slippage in price units                                |
-| `--pyramiding N` | Max same-direction adds                                |
-| `--json`         | Machine-readable `run` / `info`                        |
-| `--full`         | Full AST dump (no 80-line cap on `--rich`)             |
-| `--plain`        | Disable styling                                        |
-| `--rich`         | Force panels / sparklines                              |
+| Flag             | Effect                                                    |
+| ---------------- | --------------------------------------------------------- |
+| `--bars N`       | Synthetic bar count for `run` (default 20, max 100000)    |
+| `--mode MODE`    | `run` engine: `interpret` (default), `compile`, or `auto` |
+| `--commission N` | Broker commission fraction (`0.001` = 0.1%, non-negative) |
+| `--slippage N`   | Slippage in price units (non-negative)                    |
+| `--pyramiding N` | Max same-direction adds (non-negative integer)            |
+| `--json`         | Machine-readable `run` / `info`                           |
+| `--indent N`     | AST dump indent 0–8 (default 2; clamped)                  |
+| `--full`         | Full AST dump (no 80-line cap on `--rich`)                |
+| `--plain`        | Disable styling (alias `--no-color`)                      |
+| `--rich`         | Force panels / sparklines                                 |
+| `-h, --help`     | Show help                                                 |
 
 ---
 

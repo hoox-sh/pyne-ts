@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-16
+
+### Fixed — CLI review
+
+- **Closed pipes (`| head`) crashed with an EPIPE stack trace.** The CLI now
+  installs stdout/stderr EPIPE guards and exits cleanly.
+- **`run` JSON omitted `error_kind` and `strategy`.** Parse/compile/runtime
+  failures now carry the documented `error_kind`; strategy results include the
+  `strategy` summary so `--commission`/`--slippage`/`--pyramiding` are visible.
+- **`run --rich` omitted broker fills.** Pretty output now prints a fills table
+  (`bar`, `id`, `side`, `qty`, `price`) and a compact strategy summary, matching
+  the JSON envelope.
+- **`dump --plain` ignored `--indent`.** Plain and rich dumps now share the same
+  indentation path; `--indent` is clamped to 0–8 (`MAX_INDENT`).
+- **`format --rich` added an extra trailing blank line.** Rich and plain output
+  now match after stripping ANSI.
+- **Rich panels were off by one column and overflowed the terminal.** Borders
+  now align, long lines wrap ANSI-aware within `termColumns()`, long titles are
+  truncated, and `visibleWidth` uses `Bun.stringWidth` for ANSI/wide characters.
+- **CLI flag and path hardening:** negative `--commission`/`--slippage` are
+  usage errors, NUL paths report `invalid file path`, extra positional args on
+  `info`/`help` are rejected, `--` ends option parsing, and `NO_COLOR=0` follows
+  the no-color.org rule (any non-empty value disables color). Help/docs/README
+  now agree on `--indent`, `--no-color`, and `--mode`.
+
 ## [0.14.0] - 2026-12-14
 
 ### Added — PYNE 0.7.7 parity

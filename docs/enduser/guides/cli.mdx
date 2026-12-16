@@ -46,7 +46,7 @@ description: "pyne-ts check / format / run / dump / info — Rich TTY, JSON on p
 
 `pyne-ts` is a Bun CLI for parse, format, AST dump, and evaluate. TTY output is a Rich-inspired panel (PYNE volt palette). **Pipes and `--json` stay machine-readable.** Exit codes: `0` ok, `1` syntax/runtime, `2` usage.
 
-**`pyne-ts run` calls `Runtime.run`**, matching Python **`pyne execute`**. Python `pyne run` is compile-only synthetic smoke. Default `--mode interpret`. `--mode compile` / `auto` select JS emit (`@hoox-sh/pyne-ts` **0.14.0**).
+**`pyne-ts run` calls `Runtime.run`**, matching Python **`pyne execute`**. Python `pyne run` is compile-only synthetic smoke. Default `--mode interpret`. `--mode compile` / `auto` select JS emit (`@hoox-sh/pyne-ts` **0.15.0**).
 
 The `pyne-ts` bin is TypeScript with a `#!/usr/bin/env bun` shebang — it needs Bun on `PATH`. `npx` on a Node-only host will not run it.
 
@@ -69,7 +69,7 @@ flowchart LR
 Captured from `bun run src/cli.ts -- help`:
 
 ```text
-usage: pyne-ts <check|format|run|dump|info> [file] [--bars N] [--mode interpret|compile|auto] [--commission N] [--slippage N] [--pyramiding N] [--json] [--plain] [--rich] [--full]
+usage: pyne-ts <check|format|run|dump|info> [file] [--bars N] [--mode interpret|compile|auto] [--commission N] [--slippage N] [--pyramiding N] [--json] [--indent N] [--full] [--plain|--no-color] [--rich] [-h|--help]
 
 commands:
   check      Parse-only validation (CI-friendly exit codes)
@@ -85,9 +85,10 @@ options:
   --slippage N     Broker slippage in price units for run
   --pyramiding N   Broker max same-direction adds for run
   --json           Machine-readable run / info output
-  --indent N       AST dump indent (default 2)
-  --full           Print the full AST dump (no 80-line cap)
+  --indent N       AST dump indent 0-8 (default 2)
+  --full           Print the full AST dump (no 80-line cap on --rich)
   --plain          Disable Rich styling (wins over FORCE_COLOR)
+  --no-color       Alias for --plain
   --rich           Force Rich styling (put after the command)
   -h, --help       Show this help
 
@@ -115,7 +116,7 @@ The `--` matters to `bunx` / `bun run`: flags after it go to the CLI, not to the
 
 ### Path resolution
 
-`resolveUserFile` takes **only** the path you typed (cwd-relative or absolute). No search path. Missing file → exit 2 (`error: file not found`). NUL bytes in the path are rejected.
+`resolveUserFile` takes **only** the path you typed (cwd-relative or absolute). No search path. Missing file → exit 2 (`error: file not found`). NUL bytes in the path are rejected (`error: invalid file path`).
 
 ### Synthetic bars
 
@@ -133,11 +134,12 @@ The `--` matters to `bunx` / `bun run`: flags after it go to the CLI, not to the
 
 ## Invariants & edge cases
 
-1. **Pipe-safe.** Non-TTY `check` prints `ok`. Non-TTY `run` prints JSON.
-2. `--rich` must come **after** the command (`pyne-ts -- run x.pine --rich`), because flags before the command are stripped for Rich detection.
+1. **Pipe-safe.** Non-TTY `check` prints `ok`. Non-TTY `run` prints JSON. Closed pipes (e.g. `| head`) exit without a stack trace.
+2. `--rich` must come **after** the command (`pyne-ts -- run x.pine --rich`), because flags before the command are stripped for Rich detection. `--` ends option parsing for flag-like filenames.
 3. Unknown flags and extra positional args are usage errors (exit 2).
 4. `run` default mode is **`interpret`**, matching `new Runtime()` — not Pro API `auto`.
-5. `--bars` is clamped; negative / non-integer → usage error.
+5. `--bars` is clamped to 100000; `--indent` is clamped to 8. Negative / non-integer `--bars`, `--pyramiding`, `--commission`, or `--slippage` → usage error.
+6. `dump --plain` honors `--indent` (default 2, `0` = compact single line); `format` output is identical in `--rich` and `--plain` after stripping ANSI.
 
 ## Worked examples
 

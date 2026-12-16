@@ -11,6 +11,7 @@ import {
   stripFlags,
   termColumns,
   useRich,
+  visibleWidth,
 } from "../src/cli/rich.ts";
 
 function stripAnsi(text: string): string {
@@ -64,6 +65,47 @@ describe("useRich / stripFlags", () => {
     delete process.env.NO_COLOR;
     try {
       expect(useRich(["bun", "cli.ts", "info"])).toBe(
+        Boolean(process.stdout.isTTY),
+      );
+    } finally {
+      if (prevForce == null) delete process.env.FORCE_COLOR;
+      else process.env.FORCE_COLOR = prevForce;
+      if (prevNo == null) delete process.env.NO_COLOR;
+      else process.env.NO_COLOR = prevNo;
+    }
+  });
+
+  test("NO_COLOR=0 disables color; empty NO_COLOR does not", () => {
+    const prevForce = process.env.FORCE_COLOR;
+    const prevNo = process.env.NO_COLOR;
+    process.env.FORCE_COLOR = "1";
+    process.env.NO_COLOR = "0";
+    try {
+      expect(useRich(["bun", "cli.ts", "info"])).toBe(false);
+      process.env.NO_COLOR = "";
+      expect(useRich(["bun", "cli.ts", "info"])).toBe(true);
+    } finally {
+      if (prevForce == null) delete process.env.FORCE_COLOR;
+      else process.env.FORCE_COLOR = prevForce;
+      if (prevNo == null) delete process.env.NO_COLOR;
+      else process.env.NO_COLOR = prevNo;
+    }
+  });
+
+  test("-- terminates flag scanning for color modes", () => {
+    expect(stripFlags(["bun", "cli.ts", "run", "--", "--rich"])).toEqual([
+      "bun",
+      "cli.ts",
+      "run",
+      "--",
+      "--rich",
+    ]);
+    const prevForce = process.env.FORCE_COLOR;
+    const prevNo = process.env.NO_COLOR;
+    delete process.env.FORCE_COLOR;
+    delete process.env.NO_COLOR;
+    try {
+      expect(useRich(["bun", "cli.ts", "run", "--", "--rich"])).toBe(
         Boolean(process.stdout.isTTY),
       );
     } finally {
@@ -130,5 +172,11 @@ describe("sparkline / width / empty plots", () => {
     expect(termColumns({ columns: 0 })).toBe(80);
     expect(termColumns({})).toBe(80);
     expect(termColumns({ columns: 40 })).toBe(40);
+  });
+
+  test("visibleWidth ignores ANSI and counts wide characters", () => {
+    expect(visibleWidth("\x1b[31mplot\x1b[0m")).toBe(4);
+    expect(visibleWidth("中文")).toBe(4);
+    expect(visibleWidth("✔")).toBe(1);
   });
 });

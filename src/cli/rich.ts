@@ -34,8 +34,15 @@ function envOn(name: string): boolean {
   return v != null && v !== "" && v !== "0";
 }
 
+/** NO_COLOR follows no-color.org: any non-empty value disables color (including "0"). */
+function noColorEnv(): boolean {
+  const v = process.env.NO_COLOR;
+  return v != null && v !== "";
+}
+
 function hasFlag(argv: string[], flag: string): boolean {
   for (const a of argv) {
+    if (a === "--") return false;
     if (a === flag) return true;
   }
   return false;
@@ -45,7 +52,7 @@ function hasFlag(argv: string[], flag: string): boolean {
 export function useRich(argv: string[]): boolean {
   if (hasFlag(argv, "--plain") || hasFlag(argv, "--no-color")) return false;
   if (hasFlag(argv, "--rich")) return true;
-  if (envOn("NO_COLOR")) return false;
+  if (noColorEnv()) return false;
   if (envOn("FORCE_COLOR")) return true;
   return Boolean(process.stdout.isTTY);
 }
@@ -53,7 +60,17 @@ export function useRich(argv: string[]): boolean {
 /** Strip color-mode flags so they can sit after the command (bun will not see them first). */
 export function stripFlags(argv: string[]): string[] {
   const out: string[] = [];
+  let endOfOptions = false;
   for (const a of argv) {
+    if (endOfOptions) {
+      out.push(a);
+      continue;
+    }
+    if (a === "--") {
+      endOfOptions = true;
+      out.push(a);
+      continue;
+    }
     if (a === "--plain" || a === "--no-color" || a === "--rich") continue;
     out.push(a);
   }
@@ -140,7 +157,7 @@ export class Rich {
       this.write(this.paint("accent", "COMMANDS"));
     } else {
       this.write(
-        "usage: pyne-ts <check|format|run|dump|info> [file] [--bars N] [--mode interpret|compile|auto] [--commission N] [--slippage N] [--pyramiding N] [--json] [--plain] [--rich] [--full]",
+        "usage: pyne-ts <check|format|run|dump|info> [file] [--bars N] [--mode interpret|compile|auto] [--commission N] [--slippage N] [--pyramiding N] [--json] [--indent N] [--full] [--plain|--no-color] [--rich] [-h|--help]",
       );
       this.write("");
       this.write("commands:");
@@ -174,9 +191,10 @@ export class Rich {
       ["--slippage N", "Broker slippage in price units for run"],
       ["--pyramiding N", "Broker max same-direction adds for run"],
       ["--json", "Machine-readable run / info output"],
-      ["--indent N", "AST dump indent (default 2)"],
-      ["--full", "Print the full AST dump (no 80-line cap)"],
+      ["--indent N", "AST dump indent 0-8 (default 2)"],
+      ["--full", "Print the full AST dump (no 80-line cap on --rich)"],
       ["--plain", "Disable Rich styling (wins over FORCE_COLOR)"],
+      ["--no-color", "Alias for --plain"],
       ["--rich", "Force Rich styling (put after the command)"],
       ["-h, --help", "Show this help"],
     ];
@@ -204,10 +222,7 @@ export class Rich {
         "pyne-ts run keltner.pine --bars 40",
         "3 plots (mid / up / lo) + spark/last",
       ],
-      [
-        "pyne-ts run strategy_entry.pine",
-        "strategy events table (bar, type, id)",
-      ],
+      ["pyne-ts run strategy_entry.pine", "strategy events + fills tables"],
       [
         "pyne-ts run strat.pine --commission 0.001 --slippage 1 --pyramiding 0",
         "broker flags on Runtime",
@@ -235,24 +250,29 @@ export class Rich {
       for (const line of safeLines) this.write(`  ${line}`);
       return;
     }
-    const body = safeLines.map((l) => visibleWidth(l ?? ""));
     const cols = termColumns();
-    const maxInner = Math.max(4, cols - 2);
-    const natural = Math.max(visibleWidth(title) + 2, 0, ...body);
+    const maxInner = Math.max(4, cols - 3);
+    const body = safeLines.map((l) => visibleWidth(l ?? ""));
+    const natural = Math.max(visibleWidth(title) + 3, 0, ...body);
     const inner = Math.min(maxInner, Math.max(natural, Math.min(28, maxInner)));
-    const dash = Math.max(1, inner - visibleWidth(title) - 1);
-    const top = `${this.paint("muted", "┌─")} ${this.paint("accent", title)} ${this.paint(
+    const safeTitle = truncateVisible(title, Math.max(1, inner - 3));
+    const wrapped: string[] = [];
+    for (const line of safeLines) {
+      for (const part of wrapVisible(line ?? "", inner)) wrapped.push(part);
+    }
+    const dash = Math.max(1, inner - visibleWidth(safeTitle) - 2);
+    const top = `${this.paint("muted", "┌─")} ${this.paint("accent", safeTitle)} ${this.paint(
       "muted",
       "─".repeat(dash) + "┐",
     )}`;
     this.write(top);
-    for (const line of safeLines) {
-      const pad = " ".repeat(Math.max(0, inner - visibleWidth(line ?? "")));
+    for (const line of wrapped) {
+      const pad = " ".repeat(Math.max(0, inner - visibleWidth(line)));
       this.write(
-        `${this.paint("muted", "│")} ${line ?? ""}${pad}${this.paint("muted", "│")}`,
+        `${this.paint("muted", "│")} ${line}${pad}${this.paint("muted", "│")}`,
       );
     }
-    this.write(this.paint("muted", `└${"─".repeat(inner + 2)}┘`));
+    this.write(this.paint("muted", `└${"─".repeat(inner + 1)}┘`));
   }
 
   table(headers: string[], rows: string[][]): void {
@@ -434,10 +454,69 @@ function scanNumber(line: string, i: number): number {
 }
 
 export function visibleWidth(text: string): number {
-  return String(text ?? "").replace(ANSI_CSI, "").length;
+  const s = String(text ?? "");
+  if (typeof Bun !== "undefined" && typeof Bun.stringWidth === "function") {
+    return Bun.stringWidth(s);
+  }
+  return s.replace(ANSI_CSI, "").length;
 }
 
 function padVisible(text: string, width: number): string {
   const extra = width - visibleWidth(text);
   return extra > 0 ? text + " ".repeat(extra) : text;
+}
+
+function truncateVisible(text: string, maxWidth: number): string {
+  const s = String(text ?? "");
+  if (maxWidth <= 0) return "";
+  if (visibleWidth(s) <= maxWidth) return s;
+  if (maxWidth === 1) return "…";
+  let out = "";
+  let width = 0;
+  for (const ch of s) {
+    const w = visibleWidth(ch);
+    if (width + w > maxWidth - 1) break;
+    out += ch;
+    width += w;
+  }
+  return `${out}…`;
+}
+
+/** ANSI-aware hard wrap at a visible column width; re-opens active SGR on continuation lines. */
+function wrapVisible(text: string, width: number): string[] {
+  const s = String(text ?? "");
+  const max = Math.max(1, Math.trunc(width));
+  const lines: string[] = [];
+  for (const rawLine of s.split("\n")) {
+    let line = "";
+    let lineWidth = 0;
+    let active = "";
+    let i = 0;
+    while (i < rawLine.length) {
+      if (rawLine[i] === "\x1b") {
+        const j = skipAnsi(rawLine, i);
+        const seq = rawLine.slice(i, j);
+        line += seq;
+        if (seq.endsWith("m")) {
+          if (seq === "\x1b[0m" || seq === "\x1b[m") active = "";
+          else active += seq;
+        }
+        i = j;
+        continue;
+      }
+      const cp = rawLine.codePointAt(i);
+      const ch = cp === undefined ? rawLine[i]! : String.fromCodePoint(cp);
+      const w = visibleWidth(ch);
+      if (lineWidth > 0 && lineWidth + w > max) {
+        lines.push(active !== "" ? `${line}\x1b[0m` : line);
+        line = active;
+        lineWidth = 0;
+      }
+      line += ch;
+      lineWidth += w;
+      i += ch.length;
+    }
+    lines.push(active !== "" ? `${line}\x1b[0m` : line);
+  }
+  return lines.length > 0 ? lines : [""];
 }

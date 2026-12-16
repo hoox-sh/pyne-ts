@@ -58,17 +58,17 @@ A PyneTS release is one git tag, `vX.Y.Z`, that fans out into four channels: **n
 ## Cut the release
 
 ```bash
-git tag -a v0.14.0 -m "v0.14.0"
-git push origin v0.14.0
+git tag -a v0.15.0 -m "v0.15.0"
+git push origin v0.15.0
 ```
 
 That single push triggers, in parallel:
 
 | Workflow      | Produces                                                                                                                                     | Gate                                                             |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `publish.yml` | `@hoox-sh/pyne-ts@0.14.0` on npm (OIDC Trusted Publishing, or `NPM_TOKEN_HOOXSH` fallback) + provenance                                      | `check` job (test + build + pack dry-run) must pass first        |
+| `publish.yml` | `@hoox-sh/pyne-ts@0.15.0` on npm (OIDC Trusted Publishing, or `NPM_TOKEN_HOOXSH` fallback) + provenance                                      | `check` job (test + build + pack dry-run) must pass first        |
 | `release.yml` | Binaries (linux-x64/arm64, darwin-arm64, windows-x64), `.deb` + `.rpm` (nfpm), `SHA256SUMS`, Sigstore attestation, GitHub Release with notes | matrix build + checksum verify; release created only on tag push |
-| `docker.yml`  | `ghcr.io/hoox-sh/pyne-ts:0.14.0` and `:latest` (linux/amd64+arm64)                                                                           | smoke (`info` reports the tag's version) then push               |
+| `docker.yml`  | `ghcr.io/hoox-sh/pyne-ts:0.15.0` and `:latest` (linux/amd64+arm64)                                                                           | smoke (`info` reports the tag's version) then push               |
 
 `ci.yml` does **not** run on tags — don't expect it to.
 
@@ -83,12 +83,12 @@ That single push triggers, in parallel:
 
 ```bash
 # 1. npm
-npm view @hoox-sh/pyne-ts version           # → 0.14.0
+npm view @hoox-sh/pyne-ts version           # → 0.15.0
 npm view @hoox-sh/pyne-ts dist.shasum       # matches the tarball CI uploaded
 
 # 2. CDN (same tarball bytes)
-curl -sI https://esm.sh/@hoox-sh/pyne-ts@0.14.0 | head -1     # 200
-curl -sI https://unpkg.com/@hoox-sh/pyne-ts@0.14.0            # 200
+curl -sI https://esm.sh/@hoox-sh/pyne-ts@0.15.0 | head -1     # 200
+curl -sI https://unpkg.com/@hoox-sh/pyne-ts@0.15.0            # 200
 
 # 3. GitHub Release assets + checksums
 #    download SHA256SUMS and the assets, then:
@@ -96,11 +96,11 @@ sha256sum -c SHA256SUMS
 gh attestation verify pyne-ts-linux-x64.tar.gz --repo hoox-sh/pyne-ts
 
 # 4. .deb installs (Debian/Ubuntu)
-sudo dpkg -i pyne-ts_0.14.0_amd64.deb && pyne-ts info
+sudo dpkg -i pyne-ts_0.15.0_amd64.deb && pyne-ts info
 
 # 5. Docker
-docker pull ghcr.io/hoox-sh/pyne-ts:0.14.0
-docker run --rm ghcr.io/hoox-sh/pyne-ts:0.14.0 info
+docker pull ghcr.io/hoox-sh/pyne-ts:0.15.0
+docker run --rm ghcr.io/hoox-sh/pyne-ts:0.15.0 info
 ```
 
 If attestation verification fails, **do not** re-tag — a tag is immutable history. Ship `v0.13.1` and note the issue in the release notes.
@@ -110,8 +110,8 @@ If attestation verification fails, **do not** re-tag — a tag is immutable hist
 There is no undo for a published npm version or a pushed image tag. The supported rollback is **forward-fix**:
 
 1. Fix on `main`, tag `v0.13.1`.
-2. Deprecate if needed: `npm deprecate @hoox-sh/pyne-ts@0.14.0 "broken — use 0.13.1"`.
-3. For the container: `latest` already points at the new tag after the next release; consumers pinning `0.14.0` must opt out themselves — say so in the release notes.
+2. Deprecate if needed: `npm deprecate @hoox-sh/pyne-ts@0.15.0 "broken — use 0.13.1"`.
+3. For the container: `latest` already points at the new tag after the next release; consumers pinning `0.15.0` must opt out themselves — say so in the release notes.
 
 ## Failure modes
 
